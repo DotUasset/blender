@@ -64,6 +64,21 @@ static void node_declare(NodeDeclarationBuilder &b)
 
   const NodeCustomExpression &storage = node_storage(*node);
 
+  /* Output socket with user-selected type. It is declared first so that it is drawn at the top of
+   * the node, above the inputs (the socket order is the declaration order). */
+  switch (storage.output_type) {
+    case CUSTOM_EXPRESSION_OUTPUT_FLOAT3:
+      b.add_output<decl::Vector>("Result"_ustr);
+      break;
+    case CUSTOM_EXPRESSION_OUTPUT_FLOAT4:
+      b.add_output<decl::Color>("Result"_ustr);
+      break;
+    case CUSTOM_EXPRESSION_OUTPUT_FLOAT:
+    default:
+      b.add_output<decl::Float>("Result"_ustr);
+      break;
+  }
+
   /* Add dynamic input sockets based on stored items. */
   for (const int i : IndexRange(storage.inputs_num)) {
     const NodeCustomExpressionInput &item = storage.inputs[i];
@@ -96,20 +111,6 @@ static void node_declare(NodeDeclarationBuilder &b)
   /* Add extend socket for adding new inputs. */
   b.add_input<decl::Extend>(""_ustr, "__extend__"_ustr)
       .custom_draw(socket_items::ui::draw_extend_socket_fn<CustomExpressionItemsAccessor>());
-
-  /* Output socket with user-selected type. */
-  switch (storage.output_type) {
-    case CUSTOM_EXPRESSION_OUTPUT_FLOAT3:
-      b.add_output<decl::Vector>("Result"_ustr);
-      break;
-    case CUSTOM_EXPRESSION_OUTPUT_FLOAT4:
-      b.add_output<decl::Color>("Result"_ustr);
-      break;
-    case CUSTOM_EXPRESSION_OUTPUT_FLOAT:
-    default:
-      b.add_output<decl::Float>("Result"_ustr);
-      break;
-  }
 }
 
 static void node_buts(ui::Layout &layout, bContext *C, PointerRNA *ptr)
