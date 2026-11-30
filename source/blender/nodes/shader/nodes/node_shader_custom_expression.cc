@@ -48,6 +48,8 @@ enum CustomExpressionOutputType {
   CUSTOM_EXPRESSION_OUTPUT_FLOAT = 0,
   CUSTOM_EXPRESSION_OUTPUT_FLOAT3 = 1,
   CUSTOM_EXPRESSION_OUTPUT_FLOAT4 = 2,
+  CUSTOM_EXPRESSION_OUTPUT_INT = 3,
+  CUSTOM_EXPRESSION_OUTPUT_BOOL = 4,
 };
 
 static void node_declare(NodeDeclarationBuilder &b)
@@ -73,6 +75,12 @@ static void node_declare(NodeDeclarationBuilder &b)
     case CUSTOM_EXPRESSION_OUTPUT_FLOAT4:
       b.add_output<decl::Color>("Result"_ustr);
       break;
+    case CUSTOM_EXPRESSION_OUTPUT_INT:
+      b.add_output<decl::Int>("Result"_ustr);
+      break;
+    case CUSTOM_EXPRESSION_OUTPUT_BOOL:
+      b.add_output<decl::Bool>("Result"_ustr);
+      break;
     case CUSTOM_EXPRESSION_OUTPUT_FLOAT:
     default:
       b.add_output<decl::Float>("Result"_ustr);
@@ -89,6 +97,14 @@ static void node_declare(NodeDeclarationBuilder &b)
     switch (socket_type) {
       case SOCK_FLOAT:
         b.add_input<decl::Float>(name, UString(identifier))
+            .socket_name_ptr(&ntree->id, *CustomExpressionItemsAccessor::item_srna, &item, "name");
+        break;
+      case SOCK_INT:
+        b.add_input<decl::Int>(name, UString(identifier))
+            .socket_name_ptr(&ntree->id, *CustomExpressionItemsAccessor::item_srna, &item, "name");
+        break;
+      case SOCK_BOOLEAN:
+        b.add_input<decl::Bool>(name, UString(identifier))
             .socket_name_ptr(&ntree->id, *CustomExpressionItemsAccessor::item_srna, &item, "name");
         break;
       case SOCK_VECTOR:
@@ -226,6 +242,10 @@ static char signature_letter(const eNodeSocketDatatype type)
       return 'c'; /* float4 */
     case SOCK_IMAGE:
       return 'i'; /* sampler2D */
+    case SOCK_INT:
+      return 'n'; /* int */
+    case SOCK_BOOLEAN:
+      return 'b'; /* bool */
     case SOCK_FLOAT:
     default:
       return 'f'; /* float */
@@ -239,6 +259,10 @@ static char output_signature_letter(const int output_type)
       return 'v';
     case CUSTOM_EXPRESSION_OUTPUT_FLOAT4:
       return 'c';
+    case CUSTOM_EXPRESSION_OUTPUT_INT:
+      return 'n';
+    case CUSTOM_EXPRESSION_OUTPUT_BOOL:
+      return 'b';
     case CUSTOM_EXPRESSION_OUTPUT_FLOAT:
     default:
       return 'f';
@@ -363,8 +387,9 @@ void register_node_type_sh_custom_expression()
   ntype.ui_name = "Custom Expression";
   ntype.ui_description =
       "Evaluate shader code from a text data-block with user-defined inputs. "
-      "Each input is available as a variable with its socket name (Image inputs are sampler2D, "
-      "read them with texture()); assign the result to `out_value`. "
+      "Each input is available as a variable with its socket name (Float is float, Integer is int, "
+      "Boolean is bool, Vector is float3, Color is float4, Image is sampler2D: read it with "
+      "texture()); assign the result to `out_value`. "
       "Press Apply after editing the text. Only supported in EEVEE";
   ntype.enum_name_legacy = "CUSTOM_EXPRESSION";
   ntype.nclass = NODE_CLASS_SCRIPT;
@@ -387,12 +412,14 @@ namespace nodes {
 
 StructRNA **CustomExpressionItemsAccessor::item_srna = &RNA_NodeCustomExpressionInput;
 
-void CustomExpressionItemsAccessor::blend_write_item(BlendWriter *writer, const NodeCustomExpressionInput &item)
+void CustomExpressionItemsAccessor::blend_write_item(BlendWriter *writer,
+                                                     const NodeCustomExpressionInput &item)
 {
   writer->write_string(item.name);
 }
 
-void CustomExpressionItemsAccessor::blend_read_data_item(BlendDataReader *reader, NodeCustomExpressionInput &item)
+void CustomExpressionItemsAccessor::blend_read_data_item(BlendDataReader *reader,
+                                                         NodeCustomExpressionInput &item)
 {
   BLO_read_string(reader, &item.name);
 }

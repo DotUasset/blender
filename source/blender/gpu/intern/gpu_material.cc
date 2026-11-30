@@ -640,6 +640,10 @@ static GPUType custom_expression_letter_to_gpu_type(const char letter)
       return GPU_VEC4;
     case 'i':
       return GPU_TEX2D;
+    case 'n':
+      return GPU_INT;
+    case 'b':
+      return GPU_BOOL;
     case 'f':
     default:
       return GPU_FLOAT;
@@ -655,6 +659,10 @@ static const char *custom_expression_letter_to_glsl_type(const char letter)
       return "float4";
     case 'i':
       return "sampler2D";
+    case 'n':
+      return "int";
+    case 'b':
+      return "bool";
     case 'f':
     default:
       return "float";

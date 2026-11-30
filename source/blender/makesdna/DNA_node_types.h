@@ -2911,7 +2911,7 @@ struct NodeShaderScript {
 
 struct NodeCustomExpressionInput {
   char *name = nullptr;
-  /** Socket type: SOCK_FLOAT, SOCK_VECTOR or SOCK_RGBA. */
+  /** Socket type: SOCK_FLOAT, SOCK_INT, SOCK_BOOLEAN, SOCK_VECTOR, SOCK_RGBA or SOCK_IMAGE. */
   int type = 0;
   /** Socket type for RNA (matches eNodeSocketDatatype). */
   int socket_type = 0;
@@ -2928,7 +2928,7 @@ struct NodeCustomExpression {
   /** Dynamic inputs array - pointer first for 8-byte alignment on 64-bit. */
   NodeCustomExpressionInput *inputs = nullptr;
 
-  /** 0: float, 1: float3 (vector), 2: float4 (color). */
+  /** 0: float, 1: float3 (vector), 2: float4 (color), 3: int, 4: bool. */
   int output_type = 0;
 
   int inputs_num = 0;

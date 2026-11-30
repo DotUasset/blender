@@ -65,7 +65,7 @@ struct CustomExpressionItemsAccessor : public blender::nodes::socket_items::Sock
 
   static bool supports_socket_type(const eNodeSocketDatatype socket_type, const int /*ntree_type*/)
   {
-    return ELEM(socket_type, SOCK_FLOAT, SOCK_VECTOR, SOCK_RGBA, SOCK_IMAGE);
+    return ELEM(socket_type, SOCK_FLOAT, SOCK_INT, SOCK_BOOLEAN, SOCK_VECTOR, SOCK_RGBA, SOCK_IMAGE);
   }
 
   static void init_with_socket_type_and_name(bNode &node,

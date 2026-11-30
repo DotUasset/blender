@@ -224,7 +224,8 @@ uint64_t GPU_material_uuid_get(GPUMaterial *mat);
  * The function definition itself is emitted by #GPU_material_custom_expression_source().
  *
  * \param signature: One letter per type: the result first, then one letter per input in order.
- * 'f' is float, 'v' is float3, 'c' is float4 and 'i' is a sampler2D image (e.g. "vffci").
+ * 'f' is float, 'n' is int, 'b' is bool, 'v' is float3, 'c' is float4 and 'i' is a sampler2D image
+ * (e.g. "vffcin").
  * The result is never an image.
  * \param code: Code of the function body (line breaks are kept for error reporting). It reads the
  * inputs by their names and assigns `out_value`.

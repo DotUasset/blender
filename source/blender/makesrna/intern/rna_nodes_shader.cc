@@ -21,9 +21,11 @@ namespace blender {
 
 /* Custom Expression output types. */
 const EnumPropertyItem rna_enum_custom_expression_output_type_items[] = {
-    {0, "FLOAT", 0, "Float", "Float inputs and result (float)"},
-    {1, "VECTOR", 0, "Vector", "Vector inputs and result (float3)"},
-    {2, "COLOR", 0, "Color", "Color inputs and result (float4)"},
+    {0, "FLOAT", 0, "Float", "Result is a float"},
+    {1, "VECTOR", 0, "Vector", "Result is a float3"},
+    {2, "COLOR", 0, "Color", "Result is a float4"},
+    {3, "INT", 0, "Integer", "Result is an int"},
+    {4, "BOOLEAN", 0, "Boolean", "Result is a bool"},
     {0, nullptr, 0, nullptr, nullptr},
 };
 
