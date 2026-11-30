@@ -280,6 +280,7 @@ static void nodestack_get_vec(float *in, short type_in, bNodeStack *ns)
     case SOCK_MENU:
     case SOCK_BUNDLE:
     case SOCK_CLOSURE:
+    case SOCK_IMAGE:
       break;
     default:
       BLI_assert_unreachable();

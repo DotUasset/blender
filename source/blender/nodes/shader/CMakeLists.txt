@@ -91,6 +91,7 @@ set(SRC
   nodes/node_shader_scene_color.cc
   nodes/node_shader_scene_depth.cc
   nodes/node_shader_screen_uv.cc
+  nodes/node_shader_custom_expression.cc
   nodes/node_shader_shadow_raycast.cc
   nodes/node_shader_squeeze.cc
   nodes/node_shader_subsurface_scattering.cc

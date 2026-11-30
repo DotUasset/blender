@@ -19,6 +19,14 @@
 
 namespace blender {
 
+/* Custom Expression output types. */
+const EnumPropertyItem rna_enum_custom_expression_output_type_items[] = {
+    {0, "FLOAT", 0, "Float", "Float inputs and result (float)"},
+    {1, "VECTOR", 0, "Vector", "Vector inputs and result (float3)"},
+    {2, "COLOR", 0, "Color", "Color inputs and result (float4)"},
+    {0, nullptr, 0, nullptr, nullptr},
+};
+
 const EnumPropertyItem rna_enum_mapping_type_items[] = {
     {NODE_MAPPING_TYPE_POINT, "POINT", 0, "Point", "Transform a point"},
     {NODE_MAPPING_TYPE_TEXTURE,
@@ -213,12 +221,14 @@ static const EnumPropertyItem rna_enum_shader_vect_transform_space_items[] = {
 #  include "DEG_depsgraph_query.hh"
 
 #  include "NOD_shader_raycast.hh"
+#  include "NOD_shader_custom_expression.hh"
 
 #  include "RE_engine.h"
 
 namespace blender {
 
 using nodes::RaycastSampleAttributeItemsAccessor;
+using nodes::CustomExpressionItemsAccessor;
 
 static void rna_Node_tex_image_update(Main *bmain, Scene * /*scene*/, PointerRNA *ptr)
 {
@@ -360,6 +370,26 @@ static void rna_ShaderNodeScript_update(Main *bmain, Scene *scene, PointerRNA *p
   BKE_ntree_update_tag_node_property(ntree, node);
   BKE_main_ensure_invariants(*bmain, ntree->id);
 }
+
+static void rna_ShaderNodeCustomExpression_update(Main *bmain, Scene * /*scene*/, PointerRNA *ptr)
+{
+  bNodeTree *ntree = reinterpret_cast<bNodeTree *>(ptr->owner_id);
+  bNode *node = ptr->data_as<bNode>();
+
+  BKE_ntree_update_tag_node_property(ntree, node);
+  BKE_main_ensure_invariants(*bmain, ntree->id);
+}
+
+/* The "Apply" button is a write-only trigger: its getter is always false and its setter does
+ * nothing. Assigning it runs the update callback, which re-tags the node tree so the material is
+ * recompiled and the (possibly edited) Text datablock is read again. */
+static bool rna_ShaderNodeCustomExpression_apply_get(PointerRNA * /*ptr*/)
+{
+  return false;
+}
+
+static void rna_ShaderNodeCustomExpression_apply_set(PointerRNA * /*ptr*/, bool /*value*/) {}
+
 
 static void rna_ShaderNode_is_active_output_set(PointerRNA *ptr, bool value)
 {
@@ -2189,6 +2219,83 @@ static void def_sh_script(BlenderRNA * /*brna*/, StructRNA *srna)
 #  endif
 }
 
+// RNA definitions for custom expression.
+static void rna_def_sh_custom_expression_input_item(BlenderRNA *brna)
+{
+  StructRNA *srna = RNA_def_struct(brna, "NodeCustomExpressionInput", nullptr);
+  RNA_def_struct_ui_text(srna, "Custom Expression Input", "");
+  RNA_def_struct_sdna(srna, "NodeCustomExpressionInput");
+
+  rna_def_node_item_array_socket_item_common(srna, "CustomExpressionItemsAccessor", true);
+
+  PropertyRNA *prop = RNA_def_property(srna, "socket_id", PROP_INT, PROP_NONE);
+  RNA_def_property_int_sdna(prop, nullptr, "socket_id");
+  RNA_def_property_ui_text(prop, "Socket ID", "Unique identifier for this socket");
+  RNA_def_property_clear_flag(prop, PROP_ANIMATABLE | PROP_EDITABLE);
+}
+
+static void rna_def_sh_custom_expression_inputs(BlenderRNA *brna)
+{
+  StructRNA *srna = RNA_def_struct(brna, "NodeCustomExpressionInputs", nullptr);
+  RNA_def_struct_sdna(srna, "bNode");
+  RNA_def_struct_ui_text(srna, "Inputs", "Collection of custom expression inputs");
+
+  rna_def_node_item_array_new_with_socket_and_name(
+      srna, "NodeCustomExpressionInput", "CustomExpressionItemsAccessor");
+  rna_def_node_item_array_common_functions(
+      srna, "NodeCustomExpressionInput", "CustomExpressionItemsAccessor");
+}
+
+static void def_sh_custom_expression(BlenderRNA *brna, StructRNA *srna)
+{
+  PropertyRNA *prop;
+
+  rna_def_sh_custom_expression_input_item(brna);
+  rna_def_sh_custom_expression_inputs(brna);
+
+  prop = RNA_def_property(srna, "script", PROP_POINTER, PROP_NONE);
+  RNA_def_property_pointer_sdna(prop, nullptr, "id");
+  RNA_def_property_struct_type(prop, "Text");
+  RNA_def_property_flag(prop, PROP_EDITABLE | PROP_ID_REFCOUNT);
+  RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
+  RNA_def_property_ui_text(prop,
+                           "Script",
+                           "Text data-block with the shader code. "
+                           "Each input is available as a variable with its socket name. "
+                           "Assign the result to out_value");
+  RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_ShaderNodeCustomExpression_update");
+
+  RNA_def_struct_sdna_from(srna, "NodeCustomExpression", "storage");
+
+  prop = RNA_def_property(srna, "output_type", PROP_ENUM, PROP_NONE);
+  RNA_def_property_enum_items(prop, rna_enum_custom_expression_output_type_items);
+  RNA_def_property_ui_text(prop, "Output Type", "Type of the result");
+  RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_ShaderNodeCustomExpression_update");
+
+  /* NOTE: must not be called "inputs", that would shadow the sockets collection of the node. */
+  prop = RNA_def_property(srna, "input_items", PROP_COLLECTION, PROP_NONE);
+  RNA_def_property_collection_sdna(prop, nullptr, "inputs", "inputs_num");
+  RNA_def_property_struct_type(prop, "NodeCustomExpressionInput");
+  RNA_def_property_ui_text(prop, "Input Items", "Inputs of the expression");
+  RNA_def_property_srna(prop, "NodeCustomExpressionInputs");
+
+  prop = RNA_def_property(srna, "active_input_index", PROP_INT, PROP_UNSIGNED);
+  RNA_def_property_int_sdna(prop, nullptr, "active_input_index");
+  RNA_def_property_ui_text(prop, "Active Input Index", "Index of the active input");
+  RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
+  RNA_def_property_flag(prop, PROP_NO_DEG_UPDATE);
+  RNA_def_property_update(prop, NC_NODE, nullptr);
+
+  prop = RNA_def_property(srna, "apply", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_funcs(prop,
+                                 "rna_ShaderNodeCustomExpression_apply_get",
+                                 "rna_ShaderNodeCustomExpression_apply_set");
+  RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
+  RNA_def_property_ui_text(
+      prop, "Apply", "Recompile the material using the current contents of the text");
+  RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_ShaderNodeCustomExpression_update");
+}
+
 void RNA_def_nodes_shader(BlenderRNA *brna)
 {
   const auto define = [&](const char *base_name,
@@ -2272,6 +2379,7 @@ void RNA_def_nodes_shader(BlenderRNA *brna)
   define("ShaderNode", "ShaderNodeSceneColor");
   define("ShaderNode", "ShaderNodeSceneDepth");
   define("ShaderNode", "ShaderNodeScreenUV");
+  define("ShaderNode", "ShaderNodeCustomExpression", def_sh_custom_expression);
   define("ShaderNode", "ShaderNodeSeparateColor", def_sh_combsep_color);
   define("ShaderNode", "ShaderNodeSeparateXYZ");
   define("ShaderNode", "ShaderNodeShaderToRGB");

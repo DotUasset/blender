@@ -14,6 +14,7 @@
 #include "BLI_string_ref.hh"
 #include "BLI_vector.hh"
 
+#include "gpu_material_library.hh"
 #include "gpu_shader_create_info.hh"
 
 namespace blender {
@@ -21,6 +22,18 @@ namespace blender {
 void gpu_shader_dependency_init();
 
 void gpu_shader_dependency_exit();
+
+/**
+ * Add a function to the material library at runtime (used by the Custom Expression node, whose
+ * functions are generated from user code). Such a function has no source file: its definition is
+ * part of the generated node-tree source. Thread-safe.
+ * Does nothing if a function of that name already exists.
+ * \return false if the function can't be added (invalid arguments).
+ */
+bool gpu_material_library_add_runtime_function(const char *name,
+                                               const GPUType *param_types,
+                                               const GPUFunctionQual *param_quals,
+                                               int num_params);
 
 namespace gpu::shader {
 

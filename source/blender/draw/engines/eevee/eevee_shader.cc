@@ -14,6 +14,8 @@
 #include "BKE_material.hh"
 #include "BKE_node_runtime.hh"
 
+#include "GPU_material.hh"
+
 #include "DNA_world_types.h"
 
 #include "gpu_shader_create_info.hh"
@@ -25,6 +27,8 @@
 #include "BLI_assert.hh"
 #include "BLI_math_bits.hh"
 #include <fmt/format.h>
+
+#include <string>
 
 namespace blender::eevee {
 
@@ -1373,6 +1377,8 @@ void ShaderModule::material_create_info_amend(GPUMaterial *gpumat, GPUCodegenOut
   info.generated_sources.append({"eevee_nodetree_type.bsl.hh", {}, generated_resource_header});
   info.generated_sources.append({"gpu_shader_material_interface.bsl.hh", {}, ""});
 
+  const std::string custom_expression_functions = GPU_material_custom_expression_source(gpumat);
+
   {
     const bool use_vertex_displacement = !codegen.displacement.empty() &&
                                          (displacement_type != MAT_DISPLACEMENT_BUMP) &&
@@ -1383,6 +1389,7 @@ void ShaderModule::material_create_info_amend(GPUMaterial *gpumat, GPUCodegenOut
     dependencies.append("eevee_nodetree_lib.bsl.hh");
 
     if (use_vertex_displacement) {
+      vert_gen << custom_expression_functions;
       for (const auto &graph : codegen.material_functions) {
         vert_gen << graph.serialized;
         dependencies.extend(graph.dependencies);
@@ -1411,6 +1418,9 @@ void ShaderModule::material_create_info_amend(GPUMaterial *gpumat, GPUCodegenOut
     dependencies.append("eevee_nodetree_type.bsl.hh");
     dependencies.append("eevee_geom_types_lib.bsl.hh");
     dependencies.append("eevee_nodetree_lib.bsl.hh");
+
+    /* Definition of the functions called by the Custom Expression nodes. */
+    frag_gen << custom_expression_functions;
 
     for (const auto &graph : codegen.material_functions) {
       frag_gen << graph.serialized;

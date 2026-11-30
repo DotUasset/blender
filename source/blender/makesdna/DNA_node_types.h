@@ -2909,6 +2909,37 @@ struct NodeShaderScript {
   char *bytecode = nullptr;
 };
 
+struct NodeCustomExpressionInput {
+  char *name = nullptr;
+  /** Socket type: SOCK_FLOAT, SOCK_VECTOR or SOCK_RGBA. */
+  int type = 0;
+  /** Socket type for RNA (matches eNodeSocketDatatype). */
+  int socket_type = 0;
+  /** Unique identifier for this socket (persists across edits). */
+  int socket_id = 0;
+
+  /** Padding for 64-bit alignment (struct must be multiple of 8 bytes). */
+  int _pad = 0;
+};
+
+struct NodeCustomExpression {
+  DNA_DEFINE_CXX_METHODS(NodeCustomExpression)
+
+  /** Dynamic inputs array - pointer first for 8-byte alignment on 64-bit. */
+  NodeCustomExpressionInput *inputs = nullptr;
+
+  /** 0: float, 1: float3 (vector), 2: float4 (color). */
+  int output_type = 0;
+
+  int inputs_num = 0;
+  int active_input_index = 0;
+
+  /** Next socket ID to assign (for unique identifiers). */
+  int next_socket_id = 1;
+
+  char _pad[8] = {};
+};
+
 struct NodeShaderTangent {
   DNA_DEFINE_CXX_METHODS(NodeShaderTangent)
 

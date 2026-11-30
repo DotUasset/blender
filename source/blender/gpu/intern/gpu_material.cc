@@ -22,6 +22,7 @@
 #include "BLI_string.hh"
 #include "BLI_time.hh"
 #include "BLI_utildefines.hh"
+#include "BLI_vector.hh"
 
 #include "BKE_main.hh"
 #include "BKE_material.hh"
@@ -42,7 +43,7 @@
 
 #include "gpu_node_graph.hh"
 
-#include "atomic_ops.h"
+#include "gpu_shader_dependency_private.hh"
 
 namespace blender {
 
@@ -50,6 +51,16 @@ static void gpu_material_ramp_texture_build(GPUMaterial *mat);
 static void gpu_material_sky_texture_build(GPUMaterial *mat);
 
 /* Structs */
+
+/** A function generated from the code of a Custom Expression node. */
+struct CustomExpressionFunction {
+  std::string name;
+  /** Result type letter, then one letter per input (see #GPU_material_custom_expression_add). */
+  std::string signature;
+  /** User code, line breaks included. */
+  std::string code;
+  Vector<std::string> input_names;
+};
 #define MAX_COLOR_BAND 128
 #define MAX_GPU_SKIES 8
 
@@ -82,6 +93,9 @@ struct GPUMaterial {
   uint64_t uuid = 0;
   /* Number of generated function. */
   int generated_function_len = 0;
+
+  /* Functions of the Custom Expression nodes used by this material. */
+  Vector<CustomExpressionFunction> custom_expressions;
 
   /* Source material, might be null. */
   Material *source_material = nullptr;
@@ -615,6 +629,118 @@ char *GPU_material_split_sub_function(GPUMaterial *material,
   BLI_addtail(&material->graph.material_functions, func_link);
 
   return func_link->name;
+}
+
+static GPUType custom_expression_letter_to_gpu_type(const char letter)
+{
+  switch (letter) {
+    case 'v':
+      return GPU_VEC3;
+    case 'c':
+      return GPU_VEC4;
+    case 'i':
+      return GPU_TEX2D;
+    case 'f':
+    default:
+      return GPU_FLOAT;
+  }
+}
+
+static const char *custom_expression_letter_to_glsl_type(const char letter)
+{
+  switch (letter) {
+    case 'v':
+      return "float3";
+    case 'c':
+      return "float4";
+    case 'i':
+      return "sampler2D";
+    case 'f':
+    default:
+      return "float";
+  }
+}
+
+std::string GPU_material_custom_expression_add(GPUMaterial *material,
+                                               const char *signature,
+                                               const char *code,
+                                               Span<std::string> input_names)
+{
+  const int inputs_num = int(input_names.size());
+  if (inputs_num > GPU_CUSTOM_EXPRESSION_MAX_INPUTS || strlen(signature) != size_t(inputs_num + 1))
+  {
+    return "";
+  }
+
+  /* The name depends on everything that ends up in the definition so that a different code or
+   * different parameter names give a different function (the GPUPass cache is keyed on the
+   * generated source, and functions are shared by all the materials). FNV-1a, 64 bits. */
+  uint64_t hash = 14695981039346656037ull;
+  auto hash_string = [&](const StringRef str) {
+    for (const char c : str) {
+      hash = (hash ^ uint64_t(uint8_t(c))) * 1099511628211ull;
+    }
+    hash = (hash ^ 0xFFu) * 1099511628211ull; /* Separator. */
+  };
+  hash_string(signature);
+  hash_string(code);
+  for (const std::string &name : input_names) {
+    hash_string(name);
+  }
+
+  char name[MAX_FUNCTION_NAME];
+  SNPRINTF(name, "custom_expr_%016llx_%s", (unsigned long long)hash, signature);
+
+  /* Types of the parameters: the inputs, then the result. */
+  GPUType param_types[MAX_PARAMETER];
+  GPUFunctionQual param_quals[MAX_PARAMETER];
+  for (const int i : IndexRange(inputs_num)) {
+    param_types[i] = custom_expression_letter_to_gpu_type(signature[i + 1]);
+    param_quals[i] = FUNCTION_QUAL_IN;
+  }
+  param_types[inputs_num] = custom_expression_letter_to_gpu_type(signature[0]);
+  param_quals[inputs_num] = FUNCTION_QUAL_OUT;
+
+  if (!gpu_material_library_add_runtime_function(name, param_types, param_quals, inputs_num + 1)) {
+    return "";
+  }
+
+  for (const CustomExpressionFunction &function : material->custom_expressions) {
+    if (function.name == name) {
+      return name; /* Already registered with this material. */
+    }
+  }
+  CustomExpressionFunction function;
+  function.name = name;
+  function.signature = signature;
+  function.code = code;
+  function.input_names = Vector<std::string>(input_names);
+  material->custom_expressions.append(std::move(function));
+  return name;
+}
+
+std::string GPU_material_custom_expression_source(const GPUMaterial *material)
+{
+  std::string source;
+  for (const CustomExpressionFunction &function : material->custom_expressions) {
+    source += "void " + function.name + "(";
+    for (const int i : function.input_names.index_range()) {
+      source += custom_expression_letter_to_glsl_type(function.signature[i + 1]);
+      source += " " + function.input_names[i] + ", ";
+    }
+    const char *result_type = custom_expression_letter_to_glsl_type(function.signature[0]);
+    source += std::string("_ref(") + result_type + ", out_value))\n{\n";
+    /* Make sure the result is always initialized. */
+    source += std::string("  out_value = ") + result_type + "(0.0);\n";
+    /* Errors in the user code are reported against the "custom_expression" file, with the line
+     * number of the line in the Text data-block (the code keeps its line breaks). Without this the
+     * compiler blames whatever file was emitted before this function. */
+    source += "#line 1 \"custom_expression\"\n";
+    source += function.code + "\n";
+    source += "#line 1 \"custom_expression_end\"\n";
+    source += "}\n\n";
+  }
+  return source;
 }
 
 }  // namespace blender

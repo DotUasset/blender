@@ -10,13 +10,18 @@
  */
 
 #include <algorithm>
+#include <cstring>
 #include <fmt/format.h>
 #include <iomanip>
 #include <iostream>
+#include <memory>
+#include <mutex>
 #include <regex>
 #include <string>
+#include <unordered_map>
 
 #include "BLI_map.hh"
+#include "BLI_string.hh"
 #include "BLI_string_ref.hh"
 
 #include "CLG_log.h"
@@ -687,17 +692,63 @@ void gpu_shader_dependency_exit()
   g_functions = nullptr;
 }
 
-GPUFunction *gpu_material_library_get_function(const char *name)
+/* Functions generated at runtime (Custom Expression node). They are kept apart from the static
+ * library, which is read without any locking, and are only ever added, never removed or moved:
+ * the pointers (and the names stored in them) stay valid for the whole run. */
+static std::mutex g_runtime_functions_mutex;
+static std::unordered_map<std::string, std::unique_ptr<GPUFunction>> g_runtime_functions;
+
+static GPUFunction *library_function_lookup(const char *name)
 {
   GPUFunction *function = g_functions->lookup_default(name, nullptr);
+  if (function != nullptr) {
+    return function;
+  }
+  std::lock_guard<std::mutex> lock(g_runtime_functions_mutex);
+  const auto it = g_runtime_functions.find(name);
+  return (it != g_runtime_functions.end()) ? it->second.get() : nullptr;
+}
+
+bool gpu_material_library_add_runtime_function(const char *name,
+                                               const GPUType *param_types,
+                                               const GPUFunctionQual *param_quals,
+                                               int num_params)
+{
+  if (num_params < 0 || num_params > MAX_PARAMETER || strlen(name) >= MAX_FUNCTION_NAME) {
+    return false;
+  }
+  std::lock_guard<std::mutex> lock(g_runtime_functions_mutex);
+  if (g_runtime_functions.count(name) != 0) {
+    return true;
+  }
+  auto function = std::make_unique<GPUFunction>();
+  memset(function.get(), 0, sizeof(GPUFunction));
+  STRNCPY(function->name, name);
+  for (int i = 0; i < num_params; i++) {
+    function->paramtype[i] = param_types[i];
+    function->paramqual[i] = param_quals[i];
+  }
+  function->totparam = num_params;
+  function->source = nullptr;
+  g_runtime_functions.emplace(name, std::move(function));
+  return true;
+}
+
+GPUFunction *gpu_material_library_get_function(const char *name)
+{
+  GPUFunction *function = library_function_lookup(name);
   BLI_assert_msg(function != nullptr, "Requested function not in the function library");
   return function;
 }
 
 void gpu_material_library_use_function(Set<StringRefNull> &used_libraries, const char *name)
 {
-  GPUFunction *function = g_functions->lookup_default(name, nullptr);
+  GPUFunction *function = library_function_lookup(name);
   BLI_assert_msg(function != nullptr, "Requested function not in the function library");
+  if (function->source == nullptr) {
+    /* Runtime function: defined by the generated node-tree source itself. */
+    return;
+  }
   GPUSource *source = reinterpret_cast<GPUSource *>(function->source);
   used_libraries.add(source->filename.c_str());
 }

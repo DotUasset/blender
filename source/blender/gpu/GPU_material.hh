@@ -17,6 +17,7 @@
 #include "BLI_math_matrix_types.hh"
 #include "BLI_math_vector_types.hh"
 #include "BLI_set.hh"
+#include "BLI_span.hh"
 
 #include "DNA_customdata_types.h" /* for eCustomDataType */
 #include "DNA_image_types.h"
@@ -211,6 +212,35 @@ bool GPU_material_has_displacement_output(GPUMaterial *mat);
 bool GPU_material_flag_get(const GPUMaterial *mat, eGPUMaterialFlag flag);
 
 uint64_t GPU_material_uuid_get(GPUMaterial *mat);
+
+/** Maximum number of inputs of a Custom Expression node. */
+#define GPU_CUSTOM_EXPRESSION_MAX_INPUTS 32
+
+/**
+ * Register a Custom Expression node on the material.
+ *
+ * This stores the code on the material and registers the library function that
+ * #GPU_stack_link() must be given, so it must be called from the node's `gpu_fn` before linking.
+ * The function definition itself is emitted by #GPU_material_custom_expression_source().
+ *
+ * \param signature: One letter per type: the result first, then one letter per input in order.
+ * 'f' is float, 'v' is float3, 'c' is float4 and 'i' is a sampler2D image (e.g. "vffci").
+ * The result is never an image.
+ * \param code: Code of the function body (line breaks are kept for error reporting). It reads the
+ * inputs by their names and assigns `out_value`.
+ * \param input_names: Name of each input, used as parameter name of the generated function.
+ * \return The name of the library function, or an empty string if the expression is invalid.
+ */
+std::string GPU_material_custom_expression_add(GPUMaterial *material,
+                                               const char *signature,
+                                               const char *code,
+                                               Span<std::string> input_names);
+
+/**
+ * Definitions of all the functions registered with #GPU_material_custom_expression_add().
+ * Meant to be added to the generated node-tree source, before the functions calling them.
+ */
+std::string GPU_material_custom_expression_source(const GPUMaterial *material);
 
 struct GPULayerAttr {
   GPULayerAttr *next, *prev;

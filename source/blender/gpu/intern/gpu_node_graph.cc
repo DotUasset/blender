@@ -970,7 +970,7 @@ bool GPU_link(GPUMaterial *mat, const char *name, ...)
     return false;
   }
 
-  node = gpu_node_create(name);
+  node = gpu_node_create(function->name);
 
   va_start(params, name);
   for (i = 0; i < function->totparam; i++) {
@@ -1010,7 +1010,7 @@ static bool gpu_stack_link_v(GPUMaterial *material,
     return false;
   }
 
-  node = gpu_node_create(name);
+  node = gpu_node_create(function->name);
   totin = 0;
   totout = 0;
 
