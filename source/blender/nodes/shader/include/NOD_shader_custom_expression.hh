@@ -45,6 +45,9 @@ struct CustomExpressionItemsAccessor : public blender::nodes::socket_items::Sock
     dst.type = src.socket_type;
     dst.socket_type = src.socket_type;
     dst.socket_id = src.socket_id;
+    dst.flag = src.flag;
+    dst.min_value = src.min_value;
+    dst.max_value = src.max_value;
     dst.name = BLI_strdup_null(src.name);
   }
 

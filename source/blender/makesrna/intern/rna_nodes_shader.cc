@@ -373,6 +373,16 @@ static void rna_ShaderNodeScript_update(Main *bmain, Scene *scene, PointerRNA *p
   BKE_main_ensure_invariants(*bmain, ntree->id);
 }
 
+/* Update of the properties of an input item (the pointer is the item, not the node). */
+static void rna_ShaderNodeCustomExpression_item_update(Main *bmain,
+                                                       Scene * /*scene*/,
+                                                       PointerRNA *ptr)
+{
+  bNodeTree *ntree = reinterpret_cast<bNodeTree *>(ptr->owner_id);
+  BKE_ntree_update_tag_all(ntree);
+  BKE_main_ensure_invariants(*bmain, ntree->id);
+}
+
 static void rna_ShaderNodeCustomExpression_update(Main *bmain, Scene * /*scene*/, PointerRNA *ptr)
 {
   bNodeTree *ntree = reinterpret_cast<bNodeTree *>(ptr->owner_id);
@@ -2234,6 +2244,22 @@ static void rna_def_sh_custom_expression_input_item(BlenderRNA *brna)
   RNA_def_property_int_sdna(prop, nullptr, "socket_id");
   RNA_def_property_ui_text(prop, "Socket ID", "Unique identifier for this socket");
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE | PROP_EDITABLE);
+
+  prop = RNA_def_property(srna, "use_range", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_sdna(prop, nullptr, "flag", 1 /*NODE_CUSTOM_EXPRESSION_INPUT_USE_RANGE*/);
+  RNA_def_property_ui_text(
+      prop, "Use Range", "Limit the value of the input between a minimum and a maximum");
+  RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_ShaderNodeCustomExpression_item_update");
+
+  prop = RNA_def_property(srna, "min_value", PROP_FLOAT, PROP_NONE);
+  RNA_def_property_float_sdna(prop, nullptr, "min_value");
+  RNA_def_property_ui_text(prop, "Min", "Minimum value of the input");
+  RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_ShaderNodeCustomExpression_item_update");
+
+  prop = RNA_def_property(srna, "max_value", PROP_FLOAT, PROP_NONE);
+  RNA_def_property_float_sdna(prop, nullptr, "max_value");
+  RNA_def_property_ui_text(prop, "Max", "Maximum value of the input");
+  RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_ShaderNodeCustomExpression_item_update");
 }
 
 static void rna_def_sh_custom_expression_inputs(BlenderRNA *brna)

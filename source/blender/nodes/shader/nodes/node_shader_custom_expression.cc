@@ -34,6 +34,7 @@
 #include "BLO_read_write.hh"
 #include "NOD_socket_items_blend.hh"
 
+#include <cmath>
 #include <string>
 
 namespace blender {
@@ -90,27 +91,44 @@ static void node_declare(NodeDeclarationBuilder &b)
   /* Add dynamic input sockets based on stored items. */
   for (const int i : IndexRange(storage.inputs_num)) {
     const NodeCustomExpressionInput &item = storage.inputs[i];
+    const bool use_range = (item.flag & NODE_CUSTOM_EXPRESSION_INPUT_USE_RANGE) &&
+                           item.min_value <= item.max_value;
     const eNodeSocketDatatype socket_type = eNodeSocketDatatype(item.socket_type);
     const UString name(item.name);
     const std::string identifier = CustomExpressionItemsAccessor::socket_identifier_for_item(item);
 
     switch (socket_type) {
       case SOCK_FLOAT:
-        b.add_input<decl::Float>(name, UString(identifier))
-            .socket_name_ptr(&ntree->id, *CustomExpressionItemsAccessor::item_srna, &item, "name");
+      {
+        auto &decl = b.add_input<decl::Float>(name, UString(identifier));
+        decl.socket_name_ptr(&ntree->id, *CustomExpressionItemsAccessor::item_srna, &item, "name");
+        if (use_range) {
+          decl.min(item.min_value).max(item.max_value);
+        }
         break;
+      }
       case SOCK_INT:
-        b.add_input<decl::Int>(name, UString(identifier))
-            .socket_name_ptr(&ntree->id, *CustomExpressionItemsAccessor::item_srna, &item, "name");
+      {
+        auto &decl = b.add_input<decl::Int>(name, UString(identifier));
+        decl.socket_name_ptr(&ntree->id, *CustomExpressionItemsAccessor::item_srna, &item, "name");
+        if (use_range) {
+          decl.min(int(std::ceil(item.min_value))).max(int(std::floor(item.max_value)));
+        }
         break;
+      }
       case SOCK_BOOLEAN:
         b.add_input<decl::Bool>(name, UString(identifier))
             .socket_name_ptr(&ntree->id, *CustomExpressionItemsAccessor::item_srna, &item, "name");
         break;
       case SOCK_VECTOR:
-        b.add_input<decl::Vector>(name, UString(identifier))
-            .socket_name_ptr(&ntree->id, *CustomExpressionItemsAccessor::item_srna, &item, "name");
+      {
+        auto &decl = b.add_input<decl::Vector>(name, UString(identifier));
+        decl.socket_name_ptr(&ntree->id, *CustomExpressionItemsAccessor::item_srna, &item, "name");
+        if (use_range) {
+          decl.min(item.min_value).max(item.max_value);
+        }
         break;
+      }
       case SOCK_RGBA:
         b.add_input<decl::Color>(name, UString(identifier))
             .socket_name_ptr(&ntree->id, *CustomExpressionItemsAccessor::item_srna, &item, "name");
@@ -147,6 +165,15 @@ static void node_buts(ui::Layout &layout, bContext *C, PointerRNA *ptr)
     socket_items::ui::draw_active_item_props<CustomExpressionItemsAccessor>(
         tree, node, [&](PointerRNA *item_ptr) {
           panel->prop(item_ptr, "socket_type", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+
+          const auto *item = item_ptr->data_as<NodeCustomExpressionInput>();
+          if (ELEM(item->socket_type, SOCK_FLOAT, SOCK_INT, SOCK_VECTOR)) {
+            panel->prop(item_ptr, "use_range", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+            if (item->flag & NODE_CUSTOM_EXPRESSION_INPUT_USE_RANGE) {
+              panel->prop(item_ptr, "min_value", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+              panel->prop(item_ptr, "max_value", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+            }
+          }
         });
   }
 }

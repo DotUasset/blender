@@ -2918,8 +2918,15 @@ struct NodeCustomExpressionInput {
   /** Unique identifier for this socket (persists across edits). */
   int socket_id = 0;
 
-  /** Padding for 64-bit alignment (struct must be multiple of 8 bytes). */
-  int _pad = 0;
+  /** #NodeCustomExpressionInputFlag. */
+  int flag = 0;
+  /** Limits of the value of Float, Integer and Vector inputs (used if #USE_RANGE is set). */
+  float min_value = 0.0f;
+  float max_value = 1.0f;
+};
+
+enum NodeCustomExpressionInputFlag {
+  NODE_CUSTOM_EXPRESSION_INPUT_USE_RANGE = (1 << 0),
 };
 
 struct NodeCustomExpression {
