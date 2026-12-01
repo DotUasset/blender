@@ -456,6 +456,13 @@ float3 node_screen_uv_impl(KernelGlobals & /*kg*/, const ShadingData & /*sd*/)
   return float3(0.0f);
 }
 
+/* View Size Node. */
+
+float3 node_view_size_impl(KernelGlobals & /*kg*/, const ShadingData & /*sd*/)
+{
+  return float3(0.0f);
+}
+
 /* Light Accumulation Node. */
 
 void node_light_accumulation_impl(KernelGlobals & /*kg*/,

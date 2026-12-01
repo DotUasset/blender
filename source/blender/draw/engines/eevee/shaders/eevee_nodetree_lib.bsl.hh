@@ -1488,6 +1488,23 @@ float3 node_screen_uv_impl(KernelGlobals &kg, const ShadingData &sd)
   return float3(0.0f);
 }
 
+/* View Size Node Implementation.
+ *
+ * Returns the pixel dimensions of the current view (width, height, 0.0).
+ * Uses the same extent as Screen UV / Scene Color: the render extent from the
+ * previous layer radiance texture (not the padded HiZ size). */
+
+float3 node_view_size_impl(KernelGlobals &kg, const ShadingData &sd)
+{
+  if (kg.pipe.use_forward_lighting && kg.pipe.use_transparency) [[static_branch]] {
+    [[resource_table]] eevee::PreviousLayerRadiance &prev_radiance = kg.previous_layer_radiance;
+
+    int2 extent = textureSize(prev_radiance.previous_layer_radiance_tx, 0);
+    return float3(float2(extent), 0.0f);
+  }
+  return float3(0.0f);
+}
+
 /* Scene Depth Node Implementation. */
 
 float node_scene_depth_impl(KernelGlobals &kg,

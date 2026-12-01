@@ -712,6 +712,7 @@ set(GLSL_SRC
   shaders/material/gpu_shader_material_scene_depth.bsl.hh
   shaders/material/gpu_shader_material_scene_normal.bsl.hh
   shaders/material/gpu_shader_material_screen_uv.bsl.hh
+  shaders/material/gpu_shader_material_view_size.bsl.hh
   shaders/material/gpu_shader_material_shader_to_rgba.bsl.hh
   shaders/material/gpu_shader_material_shadow_raycast.bsl.hh
   shaders/material/gpu_shader_material_sheen.bsl.hh

@@ -87,6 +87,7 @@ void register_node_type_sh_scene_color();
 void register_node_type_sh_scene_depth();
 void register_node_type_sh_scene_normal();
 void register_node_type_sh_screen_uv();
+void register_node_type_sh_view_size();
 void register_node_type_sh_custom_expression();
 void register_node_type_sh_rgbtobw();
 void register_node_type_sh_script();
