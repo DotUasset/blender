@@ -1515,3 +1515,99 @@ float node_scene_depth_impl(KernelGlobals &kg,
   }
   return 0.0f;
 }
+
+/* Scene Normal Node Implementation.
+ *
+ * Reconstructs the world-space normal of the opaque geometry behind the transparent surface
+ * from the previous layer HiZ depth: view-space positions are rebuilt for the center texel and
+ * its 4 neighbors, and the normal is the cross product of the position derivatives. Returns
+ * (0, 0, 0) where no geometry was rendered behind (HiZ depth >= 1.0) or outside the forward
+ * transparency pass.
+ * Normals are reconstructed from depth (flat, derived), not from a stored G-buffer normal. */
+
+/* View-space position of a previous layer texel. Handles perspective and orthographic cameras. */
+float3 node_scene_normal_position(const ViewMatrices &view, int2 texel, int2 extent, float depth)
+{
+  float2 ndc = (float2(texel) + 0.5f) / float2(extent) * 2.0f - 1.0f;
+  float z = view.depth_screen_to_view(depth);
+  float4x4 winmat = view.winmat;
+  if (winmat[3][3] == 0.0f) {
+    /* Perspective: clip.w = -z. */
+    float2 xy = (ndc * -z - float2(winmat[2][0], winmat[2][1]) * z) /
+                float2(winmat[0][0], winmat[1][1]);
+    return float3(xy, z);
+  }
+  /* Orthographic: clip.w = 1. */
+  float2 xy = (ndc - float2(winmat[3][0], winmat[3][1])) / float2(winmat[0][0], winmat[1][1]);
+  return float3(xy, z);
+}
+
+float3 node_scene_normal_impl(KernelGlobals &kg,
+                              const ShadingData &sd,
+                              float2 uv,
+                              bool use_screen_uv)
+{
+  /* Same availability as the Scene Color/Depth nodes: forward shaded transparent surfaces only. */
+  if (kg.pipe.use_forward_lighting && kg.pipe.use_transparency) [[static_branch]] {
+    [[resource_table]] eevee::PreviousLayerHiZ &prev_hiz = kg.previous_layer_hiz;
+    [[resource_table]] eevee::PreviousLayerRadiance &prev_radiance = kg.previous_layer_radiance;
+
+    /* The HiZ buffer is padded. Use the radiance buffer (render extent) to map UVs to texels. */
+    int2 extent = textureSize(prev_radiance.previous_layer_radiance_tx, 0);
+    int2 center = use_screen_uv ? int2(sd.frag_co.xy) : int2(uv * float2(extent));
+    center = clamp(center, int2(0), extent - 1);
+
+    float center_depth = texelFetch(prev_hiz.hiz_prev_tx, center, 0).x;
+    /* Depth of 1.0 means nothing was rendered behind. */
+    if (center_depth >= 1.0f) {
+      return float3(0.0f);
+    }
+
+    const ViewMatrices view = kg.view.get(0);
+    float3 center_pos = node_scene_normal_position(view, center, extent, center_depth);
+
+    /* Neighbors: left, right, down, up (texel space, +Y is up). */
+    int2 offsets[4] = {int2(-1, 0), int2(1, 0), int2(0, -1), int2(0, 1)};
+    float3 pos[4];
+    bool valid[4];
+    for (int i = 0; i < 4; i++) {
+      int2 texel = clamp(center + offsets[i], int2(0), extent - 1);
+      float depth = texelFetch(prev_hiz.hiz_prev_tx, texel, 0).x;
+      valid[i] = (depth < 1.0f) && !all(equal(texel, center));
+      pos[i] = valid[i] ? node_scene_normal_position(view, texel, extent, depth) : center_pos;
+    }
+
+    /* Per axis, use the side closest in depth to avoid artifacts at depth discontinuities
+     * (similar to SSAO normal reconstruction). The derivative always points in the +axis
+     * direction so the cross product is consistently oriented. */
+    if (!(valid[0] || valid[1]) || !(valid[2] || valid[3])) {
+      return float3(0.0f);
+    }
+
+    float delta_left = abs(pos[0].z - center_pos.z);
+    float delta_right = abs(pos[1].z - center_pos.z);
+    float delta_down = abs(pos[2].z - center_pos.z);
+    float delta_up = abs(pos[3].z - center_pos.z);
+
+    bool use_right = valid[1] && (!valid[0] || delta_right < delta_left);
+    float3 dPdx = use_right ? (pos[1] - center_pos) : (center_pos - pos[0]);
+
+    bool use_up = valid[3] && (!valid[2] || delta_up < delta_down);
+    float3 dPdy = use_up ? (pos[3] - center_pos) : (center_pos - pos[2]);
+
+    float3 vs_normal = cross(dPdx, dPdy);
+    float len = length(vs_normal);
+    if (len < 1e-20f) {
+      return float3(0.0f);
+    }
+    vs_normal /= len;
+
+    /* Make sure the normal faces the camera. */
+    if (dot(vs_normal, center_pos) > 0.0f) {
+      vs_normal = -vs_normal;
+    }
+
+    return view.normal_view_to_world(vs_normal);
+  }
+  return float3(0.0f);
+}

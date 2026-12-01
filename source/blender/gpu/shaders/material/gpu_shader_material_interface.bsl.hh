@@ -439,6 +439,16 @@ float node_scene_depth_impl(KernelGlobals & /*kg*/,
   return 0.0f;
 }
 
+/* Scene Normal Node. */
+
+float3 node_scene_normal_impl(KernelGlobals & /*kg*/,
+                              const ShadingData & /*sd*/,
+                              float2 /*uv*/,
+                              bool /*use_screen_uv*/)
+{
+  return float3(0.0f);
+}
+
 /* Screen UV Node. */
 
 float3 node_screen_uv_impl(KernelGlobals & /*kg*/, const ShadingData & /*sd*/)
