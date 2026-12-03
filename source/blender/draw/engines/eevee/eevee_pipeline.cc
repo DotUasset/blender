@@ -50,28 +50,43 @@ void BackgroundPipeline::sync(GPUMaterial *gpumat,
   /* To allow opaque pass rendering over it. */
   clear_ps_.barrier(GPU_BARRIER_SHADER_IMAGE_ACCESS);
 
-  world_ps_.init();
-  world_ps_.state_set(DRW_STATE_WRITE_COLOR | DRW_STATE_CLIP_CONTROL_UNIT_RANGE |
-                      DRW_STATE_DEPTH_EQUAL);
-  world_ps_.material_set(manager, gpumat, false, inst_.anisotropic_filtering);
-  world_ps_.push_constant("world_opacity_fade", background_opacity);
-  world_ps_.push_constant("world_background_blur", square_f(background_blur));
-  SphereProbeData &world_data = *static_cast<SphereProbeData *>(&inst_.light_probes.world_sphere_);
-  world_ps_.push_constant("world_coord_packed", reinterpret_cast<int4 *>(&world_data.atlas_coord));
-  world_ps_.bind_texture("utility_tx", inst_.pipelines.utility_tx);
-  /* RenderPasses & AOVs. */
-  world_ps_.bind_image("rp_color_img", &rbufs.rp_color_tx);
-  world_ps_.bind_image("rp_value_img", &rbufs.rp_value_tx);
-  world_ps_.bind_image("rp_cryptomatte_img", &rbufs.cryptomatte_tx);
-  /* Required by validation layers. */
-  world_ps_.bind_resources(inst_.cryptomatte);
-  world_ps_.bind_resources(inst_.uniform_data);
-  world_ps_.bind_resources(inst_.sampling);
-  world_ps_.bind_resources(inst_.sphere_probes);
-  world_ps_.bind_resources(inst_.volume_probes);
-  world_ps_.draw_procedural(GPU_PRIM_TRIS, 1, 3);
-  /* To allow opaque pass rendering over it. */
-  world_ps_.barrier(GPU_BARRIER_SHADER_IMAGE_ACCESS);
+  background_opacity_ = background_opacity;
+
+  auto sync_world_pass = [&](PassSimple &ps, DRWState state, float opacity_fade) {
+    ps.init();
+    ps.state_set(state | DRW_STATE_CLIP_CONTROL_UNIT_RANGE | DRW_STATE_DEPTH_EQUAL);
+    ps.material_set(manager, gpumat, false, inst_.anisotropic_filtering);
+    ps.push_constant("world_opacity_fade", opacity_fade);
+    ps.push_constant("world_background_blur", square_f(background_blur));
+    SphereProbeData &world_data = *static_cast<SphereProbeData *>(
+        &inst_.light_probes.world_sphere_);
+    ps.push_constant("world_coord_packed", reinterpret_cast<int4 *>(&world_data.atlas_coord));
+    ps.bind_texture("utility_tx", inst_.pipelines.utility_tx);
+    /* RenderPasses & AOVs. */
+    ps.bind_image("rp_color_img", &rbufs.rp_color_tx);
+    ps.bind_image("rp_value_img", &rbufs.rp_value_tx);
+    ps.bind_image("rp_cryptomatte_img", &rbufs.cryptomatte_tx);
+    /* Required by validation layers. */
+    ps.bind_resources(inst_.cryptomatte);
+    ps.bind_resources(inst_.uniform_data);
+    ps.bind_resources(inst_.sampling);
+    ps.bind_resources(inst_.sphere_probes);
+    ps.bind_resources(inst_.volume_probes);
+    ps.draw_procedural(GPU_PRIM_TRIS, 1, 3);
+    /* To allow opaque pass rendering over it. */
+    ps.barrier(GPU_BARRIER_SHADER_IMAGE_ACCESS);
+  };
+
+  sync_world_pass(world_ps_, DRW_STATE_WRITE_COLOR, background_opacity);
+
+  /* The world is faded out of the combined buffer by the film transparency or the look-dev world
+   * opacity. Blended materials sampling the scene (Scene Color node) still need to see it. This
+   * pass adds back the faded out part (premultiplied add, hence `1 - opacity`) on top of a copy of
+   * the combined buffer. The render-pass and AOV outputs written by the world shader are
+   * independent of the fade, so writing them a second time is harmless. */
+  sync_world_pass(world_scene_color_ps_,
+                  DRW_STATE_WRITE_COLOR | DRW_STATE_BLEND_ADD_FULL,
+                  1.0f - background_opacity);
 }
 
 void BackgroundPipeline::clear(View &view)
@@ -83,6 +98,17 @@ void BackgroundPipeline::render(View &view, Framebuffer &combined_fb)
 {
   GPU_framebuffer_bind(combined_fb);
   inst_.manager->submit(world_ps_, view);
+}
+
+bool BackgroundPipeline::is_world_faded() const
+{
+  return background_opacity_ < 1.0f;
+}
+
+void BackgroundPipeline::render_faded_part(View &view, Framebuffer &scene_color_fb)
+{
+  GPU_framebuffer_bind(scene_color_fb);
+  inst_.manager->submit(world_scene_color_ps_, view);
 }
 
 /** \} */
@@ -600,7 +626,7 @@ void ForwardPipeline::transparent_add(const Object *ob,
   }
   if (use_scene_color) {
     PassMain::Sub *pass = &transparent_ps_.sub("SceneColor", sorting_value);
-    pass->texture_copy(&inst_.render_buffers.combined_tx, &scene_color_tx_);
+    pass->texture_copy(&scene_color_source_tx_, &scene_color_tx_);
     pass->framebuffer_set(&scene_color_fb_);
     pass->state_set(DRW_STATE_WRITE_COLOR | DRW_STATE_BLEND_CUSTOM);
     pass->shader_set(inst_.shaders.static_shader_get(TRANSPARENCY_RESOLVE));
@@ -754,9 +780,26 @@ void ForwardPipeline::render(View &view,
     scene_depth_tx_.acquire_2d(extent, inst_.render_buffers.depth_format);
   }
 
+  /* Source of the Scene Color snapshots (see #transparent_add). */
+  scene_color_source_tx_ = inst_.render_buffers.combined_tx;
+  const bool scene_color_with_world = has_scene_color_ &&
+                                      inst_.pipelines.background.is_world_faded();
+
   if (has_scene_color_) {
     scene_color_tx_.acquire_2d(extent, inst_.render_buffers.color_format);
     scene_color_fb_.ensure(GPU_ATTACHMENT_NONE, GPU_ATTACHMENT_TEXTURE(scene_color_tx_));
+  }
+
+  if (scene_color_with_world) {
+    /* The combined buffer only has the faded world (black with a transparent film). Add the rest
+     * of it to a copy that is used as the base of the snapshots. Done once, with the depth of the
+     * opaque geometry only: blended surfaces are composited on top of it by the snapshots. */
+    scene_color_base_tx_.acquire_2d(extent, inst_.render_buffers.color_format);
+    GPU_texture_copy(scene_color_base_tx_, inst_.render_buffers.combined_tx);
+    scene_color_base_fb_.ensure(GPU_ATTACHMENT_TEXTURE(depth_tx),
+                                GPU_ATTACHMENT_TEXTURE(scene_color_base_tx_));
+    inst_.pipelines.background.render_faded_part(view, scene_color_base_fb_);
+    scene_color_source_tx_ = scene_color_base_tx_;
   }
 
   transparent_fb.bind();
@@ -782,9 +825,13 @@ void ForwardPipeline::render(View &view,
   combined_fb.bind();
   inst_.manager->submit(resolve_ps_, view);
 
+  if (scene_color_with_world) {
+    scene_color_base_tx_.release();
+  }
   if (has_scene_color_) {
     scene_color_tx_.release();
   }
+  scene_color_source_tx_ = nullptr;
   if (has_scene_depth_) {
     scene_depth_tx_.release();
   }

@@ -44,6 +44,9 @@ class BackgroundPipeline {
 
   PassSimple clear_ps_ = {"World.Background.Clear"};
   PassSimple world_ps_ = {"World.Background"};
+  /** Adds the part of the world that is faded out by #background_opacity_. See #sync(). */
+  PassSimple world_scene_color_ps_ = {"World.Background.SceneColor"};
+  float background_opacity_ = 1.0f;
 
  public:
   BackgroundPipeline(Instance &inst) : inst_(inst) {};
@@ -51,6 +54,11 @@ class BackgroundPipeline {
   void sync(GPUMaterial *gpumat, float background_opacity, float background_blur);
   void clear(View &view);
   void render(View &view, Framebuffer &combined_fb);
+
+  /** True if the world is (partially) faded out of the combined buffer (transparent film...). */
+  bool is_world_faded() const;
+  /** Add the faded out part of the world to \a scene_color_fb (needs the scene depth attached). */
+  void render_faded_part(View &view, Framebuffer &scene_color_fb);
 };
 
 /** \} */
@@ -235,6 +243,14 @@ class ForwardPipeline {
    * into #scene_color_tx_ right before drawing each of these materials.
    */
   TextureFromPool scene_color_tx_;
+  /**
+   * Copy of the combined buffer with the world faded out by the film transparency or the look-dev
+   * world opacity added back. Used as the source of the #scene_color_tx_ snapshots in that case.
+   */
+  TextureFromPool scene_color_base_tx_;
+  Framebuffer scene_color_base_fb_ = {"Forward.SceneColorBase"};
+  /** Texture copied to #scene_color_tx_. Set during #render(). */
+  gpu::Texture *scene_color_source_tx_ = nullptr;
   Framebuffer scene_color_fb_ = {"Forward.SceneColor"};
   /**
    * Same idea for the Scene Depth and Scene Normal nodes: snapshot of the depth buffer taken right
