@@ -111,6 +111,17 @@ enum eGPUMaterialFlag {
      GBuffer to store the roughness. */
   GPU_MATFLAG_DIFFUSE_ROUGHNESS = (1 << 26),
 
+  /* Signals the use of the Scene Color node. Always set together with #GPU_MATFLAG_TRANSPARENT
+   * (needed to bind the previous layer buffers), but unlike it, this is not set by BSDF nodes.
+   * EEVEE uses it to provide blended materials with a scene color that includes the blended
+   * surfaces drawn behind them. */
+  GPU_MATFLAG_SCENE_COLOR = (1 << 27),
+
+  /* Signals the use of the Scene Depth or Scene Normal node. Always set together with
+   * #GPU_MATFLAG_TRANSPARENT. EEVEE uses it to provide blended materials with a depth buffer that
+   * includes the blended surfaces drawn behind them that write depth (Show Backface disabled). */
+  GPU_MATFLAG_SCENE_DEPTH = (1 << 28),
+
   /* Tells the render engine the material was just compiled or updated. */
   GPU_MATFLAG_UPDATED = (1 << 29),
 };

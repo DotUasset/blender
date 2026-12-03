@@ -24,6 +24,7 @@
 #include "eevee_pipeline.bsl.hh"
 #include "eevee_ray_trace_screen_lib.bsl.hh"
 #include "eevee_renderpass.bsl.hh"
+#include "eevee_reverse_z_lib.bsl.hh"
 #include "eevee_sampling_lib.bsl.hh"
 #include "eevee_shadow.bsl.hh"
 #include "eevee_uniform.bsl.hh"
@@ -1522,7 +1523,10 @@ float node_scene_depth_impl(KernelGlobals &kg,
     int2 texel = use_screen_uv ? int2(sd.frag_co.xy) : int2(uv * float2(extent));
     texel = clamp(texel, int2(0), extent - 1);
 
-    float depth = texelFetch(prev_hiz.hiz_prev_tx, texel, 0).x;
+    /* The previous layer depth is a snapshot of the (reversed Z) depth buffer, see
+     * `scene_depth_tx_` in `eevee_pipeline.cc`. Unlike the HiZ buffer, it needs to be reversed
+     * back. */
+    float depth = reverse_z::read(texelFetch(prev_hiz.hiz_prev_tx, texel, 0).x);
     /* Depth of 1.0 means nothing was rendered behind. */
     if (depth >= 1.0f) {
       return 0.0f;
@@ -1574,7 +1578,8 @@ float3 node_scene_normal_impl(KernelGlobals &kg,
     int2 center = use_screen_uv ? int2(sd.frag_co.xy) : int2(uv * float2(extent));
     center = clamp(center, int2(0), extent - 1);
 
-    float center_depth = texelFetch(prev_hiz.hiz_prev_tx, center, 0).x;
+    /* Snapshot of the (reversed Z) depth buffer: needs to be reversed back (see Scene Depth). */
+    float center_depth = reverse_z::read(texelFetch(prev_hiz.hiz_prev_tx, center, 0).x);
     /* Depth of 1.0 means nothing was rendered behind. */
     if (center_depth >= 1.0f) {
       return float3(0.0f);
@@ -1589,7 +1594,7 @@ float3 node_scene_normal_impl(KernelGlobals &kg,
     bool valid[4];
     for (int i = 0; i < 4; i++) {
       int2 texel = clamp(center + offsets[i], int2(0), extent - 1);
-      float depth = texelFetch(prev_hiz.hiz_prev_tx, texel, 0).x;
+      float depth = reverse_z::read(texelFetch(prev_hiz.hiz_prev_tx, texel, 0).x);
       valid[i] = (depth < 1.0f) && !all(equal(texel, center));
       pos[i] = valid[i] ? node_scene_normal_position(view, texel, extent, depth) : center_pos;
     }

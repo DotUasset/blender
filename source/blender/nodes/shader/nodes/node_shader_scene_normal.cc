@@ -29,8 +29,9 @@ static int node_shader_gpu_scene_normal(GPUMaterial *mat,
                                         GPUNodeStack *out)
 {
   /* EEVEE binds the previous layer HiZ only for materials flagged as transparent
-   * (forward pipeline). Reuse that flag instead of introducing a new one. */
-  GPU_material_flag_set(mat, GPU_MATFLAG_TRANSPARENT);
+   * (forward pipeline), so the transparent flag is still needed. The dedicated flag lets EEVEE
+   * give these materials a depth that includes the blended surfaces drawn behind them. */
+  GPU_material_flag_set(mat, GPU_MATFLAG_TRANSPARENT | GPU_MATFLAG_SCENE_DEPTH);
 
   const char *function_name = in[0].link ? "node_scene_normal" : "node_scene_normal_screen_uv";
   return GPU_stack_link(

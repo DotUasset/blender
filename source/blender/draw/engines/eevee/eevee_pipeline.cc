@@ -422,6 +422,8 @@ void ForwardPipeline::sync()
   has_transparent_ = false;
   has_colored_transparency_ = false;
   has_holdout_ = false;
+  has_scene_color_ = false;
+  has_scene_depth_ = false;
 
   prepass_.init({}, true, false);
 
@@ -567,6 +569,17 @@ void ForwardPipeline::transparent_add(const Object *ob,
   /* Must match the `use_forward_lighting && use_transparency` condition on previous_layer_hiz /
    * previous_layer_radiance. */
   const bool bind_previous_layer = GPU_material_flag_get(gpumat, GPU_MATFLAG_TRANSPARENT);
+  /* Materials using the Scene Color node read the previous layer radiance from a dedicated
+   * texture that includes the blended surfaces drawn behind them (see below). The Scene Depth and
+   * Scene Normal nodes only read the HiZ buffer which is not affected by blended surfaces. */
+  const bool use_scene_color = bind_previous_layer &&
+                               GPU_material_flag_get(gpumat, GPU_MATFLAG_SCENE_COLOR);
+  has_scene_color_ |= use_scene_color;
+  /* Scene Depth / Scene Normal read the previous layer HiZ. Give them a depth snapshot that also
+   * contains the blended surfaces drawn behind that write depth. */
+  const bool use_scene_depth = bind_previous_layer &&
+                               GPU_material_flag_get(gpumat, GPU_MATFLAG_SCENE_DEPTH);
+  has_scene_depth_ |= use_scene_depth;
 
   /* Transparent needs to use one sub pass per object to support reordering.
    * NOTE: Pre-pass needs to be created first in order to be sorted first. */
@@ -574,14 +587,53 @@ void ForwardPipeline::transparent_add(const Object *ob,
 
   const bool has_raycast = GPU_material_flag_get(gpumat, GPU_MATFLAG_RAYCAST);
 
+  /* Scene Color snapshot.
+   * Created before the pre-pass and the material sub-pass so that it is sorted right before them
+   * (sub-passes with the same sorting value keep their creation order). It:
+   * - copies the combined buffer (deferred / opaque result) to #scene_color_tx_,
+   * - composites on top of it what was already accumulated in the transparency buffer.
+   * The result is what is visible behind this object. This is done in a separate frame-buffer
+   * since the transparency buffer cannot be sampled while it is attached to #transparent_fb. */
+  if (use_scene_depth) {
+    PassMain::Sub *pass = &transparent_ps_.sub("SceneDepth", sorting_value);
+    pass->texture_copy(&depth_tx_ptr_, &scene_depth_tx_);
+  }
+  if (use_scene_color) {
+    PassMain::Sub *pass = &transparent_ps_.sub("SceneColor", sorting_value);
+    pass->texture_copy(&inst_.render_buffers.combined_tx, &scene_color_tx_);
+    pass->framebuffer_set(&scene_color_fb_);
+    pass->state_set(DRW_STATE_WRITE_COLOR | DRW_STATE_BLEND_CUSTOM);
+    pass->shader_set(inst_.shaders.static_shader_get(TRANSPARENCY_RESOLVE));
+    pass->bind_texture("transparency_r_tx", &transp_buffer_.r_channel_tx);
+    pass->bind_texture("transparency_g_tx", &transp_buffer_.g_channel_tx);
+    pass->bind_texture("transparency_b_tx", &transp_buffer_.b_channel_tx);
+    pass->bind_texture("transparency_a_tx", &transp_buffer_.a_channel_tx);
+    pass->bind_image("rp_color_img", &inst_.render_buffers.rp_color_tx);
+    pass->bind_image("rp_value_img", &inst_.render_buffers.rp_value_tx);
+    pass->bind_resources(inst_.uniform_data);
+    pass->draw_procedural(GPU_PRIM_TRIS, 1, 3);
+  }
+
+  /* Texture holding the radiance behind this object. */
+  gpu::Texture **radiance_previous_layer_tx = use_scene_color ?
+                                                  &scene_color_tx_ :
+                                                  &inst_.render_buffers.combined_tx;
+  /* Texture holding the depth behind this object. */
+  gpu::Texture **hiz_previous_layer_tx = use_scene_depth ? &scene_depth_tx_ :
+                                                           &inst_.hiz_buffer.back.ref_tx_;
+
   /* Prepass */
   if (blender_mat->blend_flag & MA_BL_HIDE_BACKFACE) {
     PassMain::Sub *pass = &transparent_ps_.sub(GPU_material_get_name(gpumat), sorting_value);
+    if (use_scene_color) {
+      /* Restore the frame-buffer changed by the Scene Color sub-pass. */
+      pass->framebuffer_set(&transparent_fb_ptr_);
+    }
     pass->state_set(prepass_state);
     pass->material_set(*inst_.manager, gpumat, true, inst_.anisotropic_filtering);
     if (bind_previous_layer) {
-      pass->bind_texture(HIZ_PREVIOUS_LAYER_TEX_SLOT, &inst_.hiz_buffer.back.ref_tx_);
-      pass->bind_texture(RADIANCE_PREVIOUS_LAYER_TEX_SLOT, &inst_.render_buffers.combined_tx);
+      pass->bind_texture(HIZ_PREVIOUS_LAYER_TEX_SLOT, hiz_previous_layer_tx);
+      pass->bind_texture(RADIANCE_PREVIOUS_LAYER_TEX_SLOT, radiance_previous_layer_tx);
     }
     if (has_raycast) {
       pass->bind_texture(RAYCAST_DEPTH_TEX_SLOT, &inst_.render_buffers.raycast_depth_tx);
@@ -594,11 +646,15 @@ void ForwardPipeline::transparent_add(const Object *ob,
   /* Material */
   {
     PassMain::Sub *pass = &transparent_ps_.sub(GPU_material_get_name(gpumat), sorting_value);
+    if (use_scene_color) {
+      /* Restore the frame-buffer changed by the Scene Color sub-pass. */
+      pass->framebuffer_set(&transparent_fb_ptr_);
+    }
     pass->state_set(material_state);
     pass->material_set(*inst_.manager, gpumat, true, inst_.anisotropic_filtering);
     if (bind_previous_layer) {
-      pass->bind_texture(HIZ_PREVIOUS_LAYER_TEX_SLOT, &inst_.hiz_buffer.back.ref_tx_);
-      pass->bind_texture(RADIANCE_PREVIOUS_LAYER_TEX_SLOT, &inst_.render_buffers.combined_tx);
+      pass->bind_texture(HIZ_PREVIOUS_LAYER_TEX_SLOT, hiz_previous_layer_tx);
+      pass->bind_texture(RADIANCE_PREVIOUS_LAYER_TEX_SLOT, radiance_previous_layer_tx);
     }
     if (has_raycast) {
       pass->bind_texture(RAYCAST_DEPTH_TEX_SLOT, &inst_.render_buffers.raycast_depth_tx);
@@ -691,6 +747,18 @@ void ForwardPipeline::render(View &view,
                           GPU_ATTACHMENT_TEXTURE(transp_buffer_.a_channel_tx));
   }
 
+  transparent_fb_ptr_ = transparent_fb;
+  depth_tx_ptr_ = depth_tx;
+
+  if (has_scene_depth_) {
+    scene_depth_tx_.acquire_2d(extent, inst_.render_buffers.depth_format);
+  }
+
+  if (has_scene_color_) {
+    scene_color_tx_.acquire_2d(extent, inst_.render_buffers.color_format);
+    scene_color_fb_.ensure(GPU_ATTACHMENT_NONE, GPU_ATTACHMENT_TEXTURE(scene_color_tx_));
+  }
+
   transparent_fb.bind();
 
   if (use_colored_transparency()) {
@@ -714,6 +782,14 @@ void ForwardPipeline::render(View &view,
   combined_fb.bind();
   inst_.manager->submit(resolve_ps_, view);
 
+  if (has_scene_color_) {
+    scene_color_tx_.release();
+  }
+  if (has_scene_depth_) {
+    scene_depth_tx_.release();
+  }
+  transparent_fb_ptr_ = nullptr;
+  depth_tx_ptr_ = nullptr;
   transp_buffer_.release();
 }
 

@@ -222,6 +222,29 @@ class ForwardPipeline {
   bool has_transparent_ = false;
   bool has_colored_transparency_ = false;
   bool has_holdout_ = false;
+  /** True if at least one blended material samples the scene (Scene Color node). */
+  bool has_scene_color_ = false;
+  /** True if at least one blended material samples the scene depth (Scene Depth / Normal). */
+  bool has_scene_depth_ = false;
+
+  /**
+   * Blended materials are rendered in the transparency buffer and are only composited on top of
+   * the combined buffer in the final resolve. A blended material using the Scene Color node needs
+   * to see everything that was drawn behind it, including previous blended surfaces. For this we
+   * snapshot the combined buffer composited with the current state of the transparency buffer
+   * into #scene_color_tx_ right before drawing each of these materials.
+   */
+  TextureFromPool scene_color_tx_;
+  Framebuffer scene_color_fb_ = {"Forward.SceneColor"};
+  /**
+   * Same idea for the Scene Depth and Scene Normal nodes: snapshot of the depth buffer taken right
+   * before drawing each of these materials. It contains the opaque geometry and the blended
+   * surfaces drawn behind them that write depth (Show Backface disabled).
+   */
+  TextureFromPool scene_depth_tx_;
+  /** Resources referenced (by pointer) by the sorted sub-passes. Set during #render(). */
+  gpu::FrameBuffer *transparent_fb_ptr_ = nullptr;
+  gpu::Texture *depth_tx_ptr_ = nullptr;
 
   struct TransparencyBuffer {
     /* Channels are packed separately for technical reason (see eevee_surf_forward_frag.glsl for
