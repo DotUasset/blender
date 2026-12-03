@@ -228,6 +228,10 @@
 #define PREPASS_FRAG_OUT_OB_ID 1
 #define PREPASS_FRAG_OUT_VELOCITY 2
 
+/* Custom Depth/Stencil pass fragment outputs. */
+#define CUSTOM_DEPTH_STENCIL_FRAG_OUT_DEPTH 0
+#define CUSTOM_DEPTH_STENCIL_FRAG_OUT_STENCIL 1
+
 /* Resource bindings. */
 
 /* Textures. */
@@ -250,6 +254,10 @@
 /* Currently only used by ray-tracing, but might become used by forward too. */
 #define PLANAR_PROBE_DEPTH_TEX_SLOT 15
 #define PLANAR_PROBE_RADIANCE_TEX_SLOT 16
+
+/* Custom Depth/Stencil pass for forward pipeline. */
+#define CUSTOM_DEPTH_TEX_SLOT 17
+#define CUSTOM_STENCIL_TEX_SLOT 18
 
 #define GBUF_CLOSURE_TEX_SLOT 17
 #define GBUF_NORMAL_TEX_SLOT 18

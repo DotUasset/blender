@@ -471,6 +471,13 @@ class OBJECT_PT_visibility(ObjectButtonsPanel, Panel):
         col = layout.column(heading="Mask")
         col.prop(ob, "is_holdout", toggle=False)
 
+        layout.separator()
+        col = layout.column(heading="Custom Depth")
+        col.prop(ob, "use_custom_depth", text="Enabled", toggle=False)
+        sub = col.column()
+        sub.active = ob.use_custom_depth
+        sub.prop(ob, "custom_stencil_value", text="Stencil Value")
+
 
 def has_geometry_visibility(ob):
     return ob and (

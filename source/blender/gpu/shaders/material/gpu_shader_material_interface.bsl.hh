@@ -30,6 +30,8 @@ enum eObjectInfoFlag : uint32_t {
   /* Implies all objects that match the current active object's mode and able to be edited
    * simultaneously. Currently only applicable for edit mode. */
   OBJECT_ACTIVE_EDIT_MODE = (1u << 6u),
+  /* Object has custom depth/stencil enabled. */
+  OBJECT_CUSTOM_DEPTH = (1u << 7u),
   /* Avoid skipped info to change culling. */
   OBJECT_NO_INFO = ~OBJECT_HOLDOUT
 };
@@ -61,6 +63,8 @@ struct ObjectInfos {
   uint index;
   float random;
   eObjectInfoFlag flag;
+  uint custom_stencil;
+  float _pad2;
 };
 
 struct ShadingData {
@@ -447,6 +451,26 @@ float3 node_scene_normal_impl(KernelGlobals & /*kg*/,
                               bool /*use_screen_uv*/)
 {
   return float3(0.0f);
+}
+
+/* Custom Depth Node. */
+
+float node_custom_depth_impl(KernelGlobals & /*kg*/,
+                             const ShadingData & /*sd*/,
+                             float2 /*uv*/,
+                             bool /*use_screen_uv*/)
+{
+  return 0.0f;
+}
+
+/* Custom Stencil Node. */
+
+float node_custom_stencil_impl(KernelGlobals & /*kg*/,
+                               const ShadingData & /*sd*/,
+                               float2 /*uv*/,
+                               bool /*use_screen_uv*/)
+{
+  return 0.0f;
 }
 
 /* Screen UV Node. */

@@ -296,6 +296,10 @@ Material &MaterialModule::material_sync(const ObjectHandle &ob_handle,
     else {
       if (!hide_on_camera) {
         mat.prepass = material_pass_get(ob, blender_mat, prepass_pipe, geometry_type);
+        if (ob->visibility_flag & OB_CUSTOM_DEPTH) {
+          mat.custom_depth_stencil = material_pass_get(
+              ob, blender_mat, MAT_PIPE_CUSTOM_DEPTH_STENCIL, geometry_type);
+        }
       }
 
       mat.shading = material_pass_get(ob, blender_mat, surface_pipe, geometry_type);

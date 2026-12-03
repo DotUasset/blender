@@ -122,6 +122,11 @@ enum eGPUMaterialFlag {
    * includes the blended surfaces drawn behind them that write depth (Show Backface disabled). */
   GPU_MATFLAG_SCENE_DEPTH = (1 << 28),
 
+  /* Signals the use of the Custom Depth or Custom Stencil node. Always set together with
+   * #GPU_MATFLAG_TRANSPARENT. EEVEE uses it to provide blended materials with the custom depth
+   * and stencil textures. */
+  GPU_MATFLAG_CUSTOM_DEPTH_STENCIL = (1u << 30),
+
   /* Tells the render engine the material was just compiled or updated. */
   GPU_MATFLAG_UPDATED = (1 << 29),
 };

@@ -209,6 +209,16 @@ void blo_do_versions_504(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
     }
   }
 
+  /* Custom Depth/Stencil object flag (OB_CUSTOM_DEPTH = 1 << 16) was added in 504.11.
+   * Files saved before this version should not have this flag set, as the feature didn't exist.
+   * No migration needed - just ensure the flag is cleared for older files. */
+  if (!MAIN_VERSION_FILE_ATLEAST(bmain, 504, 11)) {
+    for (Object &object : bmain->objects) {
+      object.visibility_flag &= ~OB_CUSTOM_DEPTH;
+      object.custom_stencil_value = 0;
+    }
+  }
+
   /**
    * Always bump subversion in BKE_blender_version.h when adding versioning
    * code here, and wrap it inside a MAIN_VERSION_FILE_ATLEAST check.

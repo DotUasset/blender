@@ -732,7 +732,8 @@ static SlotAllocator add_pipeline_create_info(gpu::shader::ShaderCreateInfo &inf
                                               const bool use_lighting_nodes,
                                               const bool use_ao_node,
                                               const bool use_raycast,
-                                              const bool use_additional_data)
+                                              const bool use_additional_data,
+                                              const bool use_custom_depth_stencil)
 {
   using namespace blender::gpu::shader;
   using gpu::shader::Type;
@@ -766,6 +767,8 @@ static SlotAllocator add_pipeline_create_info(gpu::shader::ShaderCreateInfo &inf
                                 ((pipeline_type == MAT_PIPE_DEFERRED) && use_shader_to_rgba));
   info.compilation_constant(Type::bool_t, "use_raycast", use_raycast);
   info.compilation_constant(Type::bool_t, "use_additional_data", use_additional_data);
+
+  info.compilation_constant(Type::bool_t, "use_custom_depth_stencil", use_custom_depth_stencil);
 
   StringRefNull pipeline_info_name;
   /* Pipeline Info. */
@@ -909,6 +912,17 @@ static SlotAllocator add_pipeline_create_info(gpu::shader::ShaderCreateInfo &inf
            * pipeline. */
           info.fragment_source("eevee_surf_forward.bsl.hh");
           info.fragment_function("eevee_surf_forward");
+          break;
+        case MAT_PIPE_CUSTOM_DEPTH_STENCIL:
+          pipeline_info_name = "eevee_surf_custom_depth_stencil_infos_";
+          info.define("closure_to_rgba", "closure_to_rgba_custom_depth_stencil");
+          info.compilation_constant(Type::bool_t, "use_velocity", false);
+          info.compilation_constant(Type::bool_t, "use_lighting_nodes", false);
+          info.name_ += "_custom_depth_stencil";
+          /* Until every vertex shader are ported, we need to bridge the gap here by defining the
+           * pipeline. */
+          info.fragment_source("eevee_surf_custom_depth_stencil.bsl.hh");
+          info.fragment_function("eevee_surf_custom_depth_stencil");
           break;
         default:
           BLI_assert_unreachable();
@@ -1073,6 +1087,9 @@ void ShaderModule::material_create_info_amend(GPUMaterial *gpumat, GPUCodegenOut
       pipeline_type = MAT_PIPE_PREPASS_FORWARD;
     }
   }
+  /* Custom depth/stencil always evaluates material transparency for alpha-tested surfaces and
+   * initializes the shading data needed to output depth. */
+  use_transparency |= pipeline_type == MAT_PIPE_CUSTOM_DEPTH_STENCIL;
   info.compilation_constant(gpu::shader::Type::bool_t, "use_transparency", use_transparency);
 
   const bool use_raycast = (GPU_material_flag_get(gpumat, GPU_MATFLAG_RAYCAST) &&
@@ -1212,7 +1229,10 @@ void ShaderModule::material_create_info_amend(GPUMaterial *gpumat, GPUCodegenOut
                                                  use_lighting_nodes,
                                                  use_ao_node,
                                                  use_raycast,
-                                                 use_additional_data);
+                                                 use_additional_data,
+                                                 GPU_material_flag_get(
+                                                     gpumat,
+                                                     GPU_MATFLAG_CUSTOM_DEPTH_STENCIL));
 
   std::stringstream global_vars;
   switch (geometry_type) {
@@ -1874,6 +1894,24 @@ void ShaderModule::material_create_info_pipelines_amend(eMaterialGeometry geomet
           .depth_format(gpu::TextureTargetFormat::SFLOAT_32_DEPTH_UINT_8)
           .stencil_format(gpu::TextureTargetFormat::SFLOAT_32_DEPTH_UINT_8)
           .color_format(gpu::TextureTargetFormat::SFLOAT_16_16_16_16);
+      break;
+    }
+
+    case MAT_PIPE_CUSTOM_DEPTH_STENCIL: {
+      /* Writes linear depth and stencil, using EEVEE's reversed-Z depth convention. */
+      r_info.pipeline_state()
+          .primitive(prim_type)
+          .state(GPU_WRITE_COLOR | GPU_WRITE_DEPTH,
+                 GPU_BLEND_NONE,
+                 GPU_CULL_NONE,
+                 GPU_DEPTH_GREATER_EQUAL,
+                 GPU_STENCIL_NONE,
+                 GPU_STENCIL_OP_NONE,
+                 GPU_VERTEX_LAST)
+          .viewports(1)
+          .depth_format(gpu::TextureTargetFormat::SFLOAT_32_DEPTH_UINT_8)
+          .color_format(gpu::TextureTargetFormat::SFLOAT_32)
+          .color_format(gpu::TextureTargetFormat::UINT_8);
       break;
     }
 

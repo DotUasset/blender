@@ -464,6 +464,8 @@ enum [[host_shared]] eObjectInfoFlag : uint32_t {
   /* Implies all objects that match the current active object's mode and able to be edited
    * simultaneously. Currently only applicable for edit mode. */
   OBJECT_ACTIVE_EDIT_MODE = (1u << 6u),
+  /* Object is rendered into the Custom Depth / Custom Stencil pass. */
+  OBJECT_CUSTOM_DEPTH = (1u << 7u),
   /* Avoid skipped info to change culling. */
   OBJECT_NO_INFO = ~OBJECT_HOLDOUT
 };
@@ -487,7 +489,7 @@ struct [[host_shared]] ObjectInfos {
   enum eObjectInfoFlag flag;
   float shadow_terminator_normal_offset;
   float shadow_terminator_geometry_offset;
-  float _pad1;
+  uint custom_stencil;
   float _pad2;
 
 #ifndef GPU_SHADER

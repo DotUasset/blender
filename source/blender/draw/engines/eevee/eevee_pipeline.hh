@@ -222,6 +222,7 @@ class ForwardPipeline {
   }
 
   PassSortable transparent_ps_ = {"Forward.Transparent"};
+  PassMain::Sub *transparent_resource_subpass_ = nullptr;
   float3 camera_forward_;
 
   PassSimple resolve_ps_ = {"Forward.Resolve"};
@@ -234,6 +235,8 @@ class ForwardPipeline {
   bool has_scene_color_ = false;
   /** True if at least one blended material samples the scene depth (Scene Depth / Normal). */
   bool has_scene_depth_ = false;
+  /** True if at least one blended material samples the custom depth/stencil. */
+  bool has_custom_depth_stencil_ = false;
 
   /**
    * Blended materials are rendered in the transparency buffer and are only composited on top of
@@ -258,9 +261,20 @@ class ForwardPipeline {
    * surfaces drawn behind them that write depth (Show Backface disabled).
    */
   TextureFromPool scene_depth_tx_;
+
+  /** Custom Depth/Stencil pass resources. */
+  TextureFromPool custom_depth_tx_;
+  TextureFromPool custom_stencil_tx_;
+  TextureFromPool custom_depth_stencil_depth_tx_;
+  Framebuffer custom_depth_stencil_fb_ = {"Forward.CustomDepthStencil"};
+
   /** Resources referenced (by pointer) by the sorted sub-passes. Set during #render(). */
   gpu::FrameBuffer *transparent_fb_ptr_ = nullptr;
   gpu::Texture *depth_tx_ptr_ = nullptr;
+
+  /** Custom Depth/Stencil pass. */
+  PassMain custom_depth_stencil_ps_ = {"Forward.CustomDepthStencil"};
+  PassMain::Sub *custom_depth_stencil_subpasses_[2 /*DoubleSided*/] = {nullptr};
 
   struct TransparencyBuffer {
     /* Channels are packed separately for technical reason (see eevee_surf_forward_frag.glsl for
@@ -289,6 +303,11 @@ class ForwardPipeline {
   PassMain::Sub *material_opaque_add(const Object *ob,
                                      blender::Material *blender_mat,
                                      GPUMaterial *gpumat);
+  PassMain::Sub *custom_depth_stencil_add(blender::Material *blender_mat, GPUMaterial *gpumat)
+  {
+    const bool double_sided = !(blender_mat->blend_flag & MA_BL_CULL_BACKFACE);
+    return &custom_depth_stencil_subpasses_[double_sided]->sub(GPU_material_get_name(gpumat));
+  }
 
   void transparent_add(const Object *ob,
                        const float3 &ob_location,
@@ -1007,6 +1026,8 @@ class PipelineModule {
         return deferred.material_add(blender_mat, gpumat);
       case MAT_PIPE_FORWARD:
         return forward.material_opaque_add(ob, blender_mat, gpumat);
+      case MAT_PIPE_CUSTOM_DEPTH_STENCIL:
+        return forward.custom_depth_stencil_add(blender_mat, gpumat);
       case MAT_PIPE_SHADOW:
         return shadow.surface_material_add(blender_mat, gpumat);
       case MAT_PIPE_CAPTURE:

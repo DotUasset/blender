@@ -50,6 +50,9 @@ enum eMaterialPipeline {
 
   /* Pipeline for surfel capture. */
   MAT_PIPE_CAPTURE,
+
+  /* Pipeline for custom depth/stencil pass (forward pipeline only). */
+  MAT_PIPE_CUSTOM_DEPTH_STENCIL,
 };
 
 /**

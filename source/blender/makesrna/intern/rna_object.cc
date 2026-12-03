@@ -3034,6 +3034,26 @@ static void rna_def_object_visibility(StructRNA *srna)
       "Raycast Visibility",
       "Object visibility to raycast rays. Implicitly false for Blended materials in EEVEE.");
   RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_Object_internal_update_draw");
+
+  /* Custom Depth / Custom Stencil for EEVEE. */
+  prop = RNA_def_property(srna, "use_custom_depth", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_sdna(prop, nullptr, "visibility_flag", OB_CUSTOM_DEPTH);
+  RNA_def_property_ui_text(
+      prop,
+      "Custom Depth",
+      "Render this object into the Custom Depth and Custom Stencil passes. "
+      "Used by the Custom Depth and Custom Stencil shader nodes in EEVEE Blended materials.");
+  RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_Object_internal_update_draw");
+
+  prop = RNA_def_property(srna, "custom_stencil_value", PROP_INT, PROP_NONE);
+  RNA_def_property_int_sdna(prop, nullptr, "custom_stencil_value");
+  RNA_def_property_ui_text(
+      prop,
+      "Custom Stencil Value",
+      "Stencil value (0-255) written to the Custom Stencil pass when Custom Depth is enabled.");
+  RNA_def_property_range(prop, 0, 255);
+  RNA_def_property_ui_range(prop, 0, 255, 1, 1);
+  RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_Object_internal_update_draw");
 }
 
 static void rna_def_object(BlenderRNA *brna)

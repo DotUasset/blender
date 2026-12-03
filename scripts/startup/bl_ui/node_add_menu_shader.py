@@ -86,6 +86,8 @@ class NODE_MT_shader_node_input_base(node_add_menu.NodeMenu):
         self.node_operator(layout, "ShaderNodeSceneColor", poll=object_eevee_shader_nodes_poll(context))
         self.node_operator(layout, "ShaderNodeSceneDepth", poll=object_eevee_shader_nodes_poll(context))
         self.node_operator(layout, "ShaderNodeSceneNormal", poll=object_eevee_shader_nodes_poll(context))
+        self.node_operator(layout, "ShaderNodeCustomDepth", poll=object_eevee_shader_nodes_poll(context))
+        self.node_operator(layout, "ShaderNodeCustomStencil", poll=object_eevee_shader_nodes_poll(context))
         self.node_operator(layout, "ShaderNodeScreenUV", poll=object_eevee_shader_nodes_poll(context))
         self.node_operator(layout, "ShaderNodeViewSize", poll=object_eevee_shader_nodes_poll(context))
         self.node_operator_with_outputs(

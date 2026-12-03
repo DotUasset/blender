@@ -42,6 +42,12 @@ struct Raycast {
   [[sampler(OBJECT_ID_TEX_SLOT)]] usampler2D object_id_tx;
 };
 
+/* Resource for the Custom Depth/Stencil nodes. */
+struct CustomDepthStencil {
+  [[sampler(CUSTOM_DEPTH_TEX_SLOT)]] sampler2D custom_depth_tx;
+  [[sampler(CUSTOM_STENCIL_TEX_SLOT)]] usampler2D custom_stencil_tx;
+};
+
 }
 
 struct LightAccumulation {
@@ -172,6 +178,9 @@ struct KernelGlobals {
   eevee::PreviousLayerHiZ previous_layer_hiz;
   [[resource_table]] [[condition(use_forward_lighting && use_transparency)]]
   eevee::PreviousLayerRadiance previous_layer_radiance;
+
+  [[resource_table]] [[condition(use_forward_lighting && use_transparency && use_custom_depth_stencil)]]
+  eevee::CustomDepthStencil custom_depth_stencil;
 
   [[resource_table]] [[condition(use_lighting_nodes)]] eevee::LightRenderData lrd;
   [[resource_table]] [[condition(use_lighting_nodes)]] eevee::ShadowRenderData srd;
@@ -1632,4 +1641,62 @@ float3 node_scene_normal_impl(KernelGlobals &kg,
     return view.normal_view_to_world(vs_normal);
   }
   return float3(0.0f);
+}
+
+/* Custom Depth Node Implementation.
+ *
+ * Returns the linear view-axis distance of opaque geometry rendered with Custom Depth.
+ * Only available in EEVEE forward pipeline (blended materials) for materials flagged with
+ * GPU_MATFLAG_CUSTOM_DEPTH_STENCIL. Uses texelFetch (no filtering) to avoid interpolation.
+ * Returns 0.0 where nothing was rendered.
+ */
+
+float node_custom_depth_impl(KernelGlobals &kg,
+                             const ShadingData &sd,
+                             float2 uv,
+                             bool use_screen_uv)
+{
+  /* Only available in forward pipeline with transparency and custom depth/stencil flag. */
+  if (kg.pipe.use_forward_lighting && kg.pipe.use_transparency &&
+      kg.pipe.use_custom_depth_stencil) [[static_branch]]
+  {
+    [[resource_table]] eevee::CustomDepthStencil &cds = kg.custom_depth_stencil;
+
+    int2 extent = textureSize(cds.custom_depth_tx, 0);
+    int2 texel = use_screen_uv ? int2(sd.frag_co.xy) : int2(uv * float2(extent));
+    texel = clamp(texel, int2(0), extent - 1);
+
+    /* The pass stores linear view-axis distance directly. A cleared texel remains zero. */
+    return texelFetch(cds.custom_depth_tx, texel, 0).x;
+  }
+  return 0.0f;
+}
+
+/* Custom Stencil Node Implementation.
+ *
+ * Returns the custom stencil value (0-255) of opaque geometry rendered with Custom Depth.
+ * Only available in EEVEE forward pipeline (blended materials) for materials flagged with
+ * GPU_MATFLAG_CUSTOM_DEPTH_STENCIL. Uses texelFetch (no filtering) to avoid interpolation.
+ * Returns 0.0 where nothing was rendered.
+ */
+
+float node_custom_stencil_impl(KernelGlobals &kg,
+                               const ShadingData &sd,
+                               float2 uv,
+                               bool use_screen_uv)
+{
+  /* Only available in forward pipeline with transparency and custom depth/stencil flag. */
+  if (kg.pipe.use_forward_lighting && kg.pipe.use_transparency &&
+      kg.pipe.use_custom_depth_stencil) [[static_branch]]
+  {
+    [[resource_table]] eevee::CustomDepthStencil &cds = kg.custom_depth_stencil;
+
+    int2 extent = textureSize(cds.custom_stencil_tx, 0);
+    int2 texel = use_screen_uv ? int2(sd.frag_co.xy) : int2(uv * float2(extent));
+    texel = clamp(texel, int2(0), extent - 1);
+
+    uint stencil = texelFetch(cds.custom_stencil_tx, texel, 0).x;
+    return float(stencil);
+  }
+  return 0.0f;
 }

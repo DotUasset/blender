@@ -14,6 +14,7 @@
 #include "GPU_capabilities.hh"
 
 #include "eevee_instance.hh"
+#include "eevee_material.hh"
 #include "eevee_pipeline.hh"
 #include "eevee_shadow.hh"
 
@@ -450,6 +451,7 @@ void ForwardPipeline::sync()
   has_holdout_ = false;
   has_scene_color_ = false;
   has_scene_depth_ = false;
+  has_custom_depth_stencil_ = false;
 
   prepass_.init({}, true, false);
 
@@ -496,6 +498,7 @@ void ForwardPipeline::sync()
     /* Workaround limitation of PassSortable. Use dummy pass that will be sorted first in all
      * circumstances. */
     PassMain::Sub &sub = transparent_ps_.sub("ResourceBind", -FLT_MAX);
+    transparent_resource_subpass_ = &sub;
 
     /* Common resources. */
 
@@ -512,6 +515,33 @@ void ForwardPipeline::sync()
     sub.bind_resources(inst_.sphere_probes);
     sub.bind_resources(inst_.planar_probes);
   }
+
+  /* Custom Depth/Stencil pass (drawn before transparency). */
+  {
+    custom_depth_stencil_ps_.init();
+
+    {
+      /* Common resources. */
+      custom_depth_stencil_ps_.bind_texture(RBUFS_UTILITY_TEX_SLOT, inst_.pipelines.utility_tx);
+
+      custom_depth_stencil_ps_.bind_resources(inst_.uniform_data);
+      custom_depth_stencil_ps_.bind_resources(inst_.sampling);
+    }
+
+    const DRWState state = DRW_STATE_WRITE_COLOR | DRW_STATE_WRITE_DEPTH |
+                           DRW_STATE_CLIP_CONTROL_UNIT_RANGE | inst_.film.depth.test_state;
+
+    static constexpr const char *subpass_names[2 /*DoubleSided*/] = {
+        "CustomDepthStencil.SingleSided",
+        "CustomDepthStencil.DoubleSided"};
+
+    for (bool double_sided : {false, true}) {
+      PassMain::Sub *&pass = custom_depth_stencil_subpasses_[double_sided];
+      pass = &custom_depth_stencil_ps_.sub(subpass_names[double_sided]);
+      pass->state_set(double_sided ? state : (state | DRW_STATE_CULL_BACK));
+    }
+  }
+
   {
     gpu::Shader *sh = inst_.shaders.static_shader_get(TRANSPARENCY_RESOLVE);
 
@@ -606,6 +636,10 @@ void ForwardPipeline::transparent_add(const Object *ob,
   const bool use_scene_depth = bind_previous_layer &&
                                GPU_material_flag_get(gpumat, GPU_MATFLAG_SCENE_DEPTH);
   has_scene_depth_ |= use_scene_depth;
+  /* Custom Depth/Stencil node. Only works with blended materials (forward pipeline). */
+  const bool use_custom_depth_stencil = bind_previous_layer &&
+                                        GPU_material_flag_get(gpumat, GPU_MATFLAG_CUSTOM_DEPTH_STENCIL);
+  has_custom_depth_stencil_ |= use_custom_depth_stencil;
 
   /* Transparent needs to use one sub pass per object to support reordering.
    * NOTE: Pre-pass needs to be created first in order to be sorted first. */
@@ -734,7 +768,9 @@ void ForwardPipeline::render(View &view,
 {
   /* We need to ensure the pipeline runs if outputting the transparent render-pass (see #154895).
    */
-  if (!has_transparent_ && !has_opaque_ && inst_.render_buffers.data.transparent_id == -1) {
+  if (!has_transparent_ && !has_opaque_ && !has_custom_depth_stencil_ &&
+      inst_.render_buffers.data.transparent_id == -1)
+  {
     return;
   }
 
@@ -780,6 +816,16 @@ void ForwardPipeline::render(View &view,
     scene_depth_tx_.acquire_2d(extent, inst_.render_buffers.depth_format);
   }
 
+  /* Custom Depth/Stencil pass resources. */
+  if (has_custom_depth_stencil_) {
+    custom_depth_tx_.acquire_2d(extent, gpu::TextureFormat::SFLOAT_32);
+    custom_stencil_tx_.acquire_2d(extent, gpu::TextureFormat::UINT_8);
+    custom_depth_stencil_depth_tx_.acquire_2d(extent, inst_.render_buffers.depth_format);
+    custom_depth_stencil_fb_.ensure(GPU_ATTACHMENT_TEXTURE(custom_depth_stencil_depth_tx_),
+                                    GPU_ATTACHMENT_TEXTURE(custom_depth_tx_),
+                                    GPU_ATTACHMENT_TEXTURE(custom_stencil_tx_));
+  }
+
   /* Source of the Scene Color snapshots (see #transparent_add). */
   scene_color_source_tx_ = inst_.render_buffers.combined_tx;
   const bool scene_color_with_world = has_scene_color_ &&
@@ -818,6 +864,23 @@ void ForwardPipeline::render(View &view,
 
   GPU_debug_group_end();
 
+  /* Custom Depth/Stencil pass (drawn after opaque, before transparency). */
+  if (has_custom_depth_stencil_) {
+    GPU_debug_group_begin("Forward.CustomDepthStencil");
+    custom_depth_stencil_fb_.bind();
+    custom_depth_stencil_fb_.clear_depth(inst_.film.depth.clear_value);
+    custom_depth_stencil_fb_.clear_color(float4(0.0f, 0.0f, 0.0f, 0.0f));
+    inst_.manager->submit(custom_depth_stencil_ps_, view);
+    GPU_debug_group_end();
+    transparent_fb.bind();
+  }
+
+  /* Bind custom depth/stencil textures for transparent pass (and any subsequent passes). */
+  if (has_custom_depth_stencil_) {
+    transparent_resource_subpass_->bind_texture(CUSTOM_DEPTH_TEX_SLOT, &custom_depth_tx_);
+    transparent_resource_subpass_->bind_texture(CUSTOM_STENCIL_TEX_SLOT, &custom_stencil_tx_);
+  }
+
   if (has_transparent_) {
     inst_.manager->submit(transparent_ps_, view);
   }
@@ -834,6 +897,11 @@ void ForwardPipeline::render(View &view,
   scene_color_source_tx_ = nullptr;
   if (has_scene_depth_) {
     scene_depth_tx_.release();
+  }
+  if (has_custom_depth_stencil_) {
+    custom_depth_tx_.release();
+    custom_stencil_tx_.release();
+    custom_depth_stencil_depth_tx_.release();
   }
   transparent_fb_ptr_ = nullptr;
   depth_tx_ptr_ = nullptr;

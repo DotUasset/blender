@@ -86,6 +86,7 @@ inline void ObjectInfos::sync()
   flag = eObjectInfoFlag::OBJECT_NO_INFO;
   shadow_terminator_normal_offset = 0.0f;
   shadow_terminator_geometry_offset = 0.0f;
+  custom_stencil = 0u;
 }
 
 inline void ObjectInfos::sync(const draw::ObjectRef ref,
@@ -114,6 +115,10 @@ inline void ObjectInfos::sync(const draw::ObjectRef ref,
       flag, ref.object->transflag & OB_NEG_SCALE, eObjectInfoFlag::OBJECT_NEGATIVE_SCALE);
   SET_FLAG_FROM_TEST(flag, is_holdout, eObjectInfoFlag::OBJECT_HOLDOUT);
   SET_FLAG_FROM_TEST(flag, is_active_edit_mode, eObjectInfoFlag::OBJECT_ACTIVE_EDIT_MODE);
+
+  bool use_custom_depth = (ref.object->visibility_flag & OB_CUSTOM_DEPTH) != 0;
+  SET_FLAG_FROM_TEST(flag, use_custom_depth, eObjectInfoFlag::OBJECT_CUSTOM_DEPTH);
+  custom_stencil = use_custom_depth ? uint(ref.object->custom_stencil_value) : 0u;
 
   if (ref.object->shadow_terminator_normal_offset > 0.0f) {
     shadow_terminator_geometry_offset = ref.object->shadow_terminator_geometry_offset;

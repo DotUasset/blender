@@ -249,6 +249,7 @@ enum eObject_VisibilityFlag : int {
   OB_HIDE_PROBE_PLANAR = 1 << 13,
   OB_HIDE_SURFACE_PICK = 1 << 14,
   OB_HIDE_RAYCAST = 1 << 15,
+  OB_CUSTOM_DEPTH = 1 << 16,
 };
 ENUM_OPERATORS(eObject_VisibilityFlag)
 
@@ -655,6 +656,9 @@ struct Object {
   float shadow_terminator_normal_offset = 0;
   float shadow_terminator_geometry_offset = 0.1f;
   float shadow_terminator_shading_offset = 0;
+
+  /** Custom Stencil value (0-255) for Custom Depth pass. */
+  int custom_stencil_value = 0;
 
   struct PreviewImage *preview = nullptr;
 

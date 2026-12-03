@@ -247,7 +247,7 @@ struct MaterialKey {
   MaterialKey(blender::Material *mat_,
               eMaterialGeometry geometry,
               eMaterialPipeline pipeline,
-              short visibility_flags)
+              int visibility_flags)
       : mat(mat_)
   {
     options = shader_uuid_from_material_type(pipeline,
@@ -260,6 +260,7 @@ struct MaterialKey {
     options = (options << 1) | (visibility_flags & OB_HIDE_PROBE_CUBEMAP ? 0 : 1);
     options = (options << 1) | (visibility_flags & OB_HIDE_PROBE_PLANAR ? 0 : 1);
     options = (options << 1) | (visibility_flags & OB_HIDE_RAYCAST ? 0 : 1);
+    options = (options << 1) | (visibility_flags & OB_CUSTOM_DEPTH ? 1 : 0);
   }
 
   uint64_t hash() const
@@ -333,6 +334,7 @@ struct Material {
   MaterialPass shadow;
   MaterialPass shading;
   MaterialPass prepass;
+  MaterialPass custom_depth_stencil;
   MaterialPass capture;
   MaterialPass lightprobe_sphere_prepass;
   MaterialPass lightprobe_sphere_shading;

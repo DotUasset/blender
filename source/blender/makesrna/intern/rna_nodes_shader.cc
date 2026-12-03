@@ -2407,6 +2407,8 @@ void RNA_def_nodes_shader(BlenderRNA *brna)
   define("ShaderNode", "ShaderNodeSceneColor");
   define("ShaderNode", "ShaderNodeSceneDepth");
   define("ShaderNode", "ShaderNodeSceneNormal");
+  define("ShaderNode", "ShaderNodeCustomDepth");
+  define("ShaderNode", "ShaderNodeCustomStencil");
   define("ShaderNode", "ShaderNodeScreenUV");
   define("ShaderNode", "ShaderNodeViewSize");
   define("ShaderNode", "ShaderNodeCustomExpression", def_sh_custom_expression);
