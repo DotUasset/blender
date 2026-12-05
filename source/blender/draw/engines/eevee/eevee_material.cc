@@ -214,7 +214,13 @@ MaterialPass MaterialModule::material_pass_get(Object *ob,
   }
   else {
     const bool hide_from_raycast = ob->visibility_flag & OB_HIDE_RAYCAST;
-    ShaderKey shader_key(matpass.gpumat, blender_mat, probe_capture, hide_from_raycast);
+    /* Objects with different Custom Depth priorities must not share the same sub-pass since the
+     * priority selects the draw group (see #ForwardPipeline::custom_depth_stencil_add). */
+    const uint custom_depth_priority = (pipeline_type == MAT_PIPE_CUSTOM_DEPTH_STENCIL) ?
+                                           custom_depth_priority_get(ob) :
+                                           0u;
+    ShaderKey shader_key(
+        matpass.gpumat, blender_mat, probe_capture, hide_from_raycast, custom_depth_priority);
 
     PassMain::Sub *shader_sub = shader_map_.lookup_or_add_cb(shader_key, [&]() {
       /* First time encountering this shader. Create a sub that will contain materials using it. */
@@ -279,7 +285,11 @@ Material &MaterialModule::material_sync(const ObjectHandle &ob_handle,
    *
    * TODO: Find a cleaner solution.
    */
-  MaterialKey material_key(blender_mat, geometry_type, prepass_pipe, ob->visibility_flag);
+  MaterialKey material_key(blender_mat,
+                           geometry_type,
+                           prepass_pipe,
+                           ob->visibility_flag,
+                           custom_depth_priority_get(ob));
 
   Material &mat = material_map_.lookup_or_add_cb(material_key, [&]() {
     Material mat;

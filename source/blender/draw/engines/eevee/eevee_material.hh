@@ -9,9 +9,12 @@
 #pragma once
 
 #include "DNA_material_types.h"
+#include "DNA_object_types.h"
 #include "DNA_pointcloud_types.h"
 
 #include "DRW_render.hh"
+
+#include <algorithm>
 
 #include "BLI_enum_flags.hh"
 #include "BLI_map.hh"
@@ -237,6 +240,21 @@ static inline eMaterialGeometry to_material_geometry(const Object *ob)
 }
 
 /**
+ * Priority group of an object in the Custom Depth/Stencil pass (0..#OB_CUSTOM_STENCIL_PRIORITY_MAX).
+ * The priority is a per object property that selects the draw group the material sub-pass is added
+ * to. It must therefore be part of the keys used to share material and shader sub-passes between
+ * objects, otherwise objects sharing a shader end up in the group of the first object synced.
+ * Objects not using Custom Depth always return 0 so they keep sharing sub-passes.
+ */
+static inline uint custom_depth_priority_get(const Object *ob)
+{
+  if ((ob->visibility_flag & OB_CUSTOM_DEPTH) == 0) {
+    return 0;
+  }
+  return uint(std::clamp(int(ob->custom_stencil_priority), 0, OB_CUSTOM_STENCIL_PRIORITY_MAX));
+}
+
+/**
  * Unique key to identify each material in the hash-map.
  * This is above the shader binning.
  */
@@ -247,7 +265,8 @@ struct MaterialKey {
   MaterialKey(blender::Material *mat_,
               eMaterialGeometry geometry,
               eMaterialPipeline pipeline,
-              int visibility_flags)
+              int visibility_flags,
+              uint custom_depth_priority = 0)
       : mat(mat_)
   {
     options = shader_uuid_from_material_type(pipeline,
@@ -261,6 +280,7 @@ struct MaterialKey {
     options = (options << 1) | (visibility_flags & OB_HIDE_PROBE_PLANAR ? 0 : 1);
     options = (options << 1) | (visibility_flags & OB_HIDE_RAYCAST ? 0 : 1);
     options = (options << 1) | (visibility_flags & OB_CUSTOM_DEPTH ? 1 : 0);
+    options = (options << 3) | uint64_t(custom_depth_priority);
   }
 
   uint64_t hash() const
@@ -294,13 +314,15 @@ struct ShaderKey {
   ShaderKey(GPUMaterial *gpumat,
             blender::Material *blender_mat,
             eMaterialProbe probe_capture,
-            bool hide_from_raycast)
+            bool hide_from_raycast,
+            uint custom_depth_priority = 0)
   {
     shader = GPU_material_get_shader(gpumat);
     options = uint64_t(shader_closure_bits_from_flag(gpumat));
     options = (options << 8) | blender_mat->blend_flag;
     options = (options << 2) | uint64_t(probe_capture);
     options = (options << 1) | (hide_from_raycast ? 1 : 0);
+    options = (options << 3) | uint64_t(custom_depth_priority);
   }
 
   uint64_t hash() const
