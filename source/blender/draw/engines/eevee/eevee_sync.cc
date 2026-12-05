@@ -8,6 +8,10 @@
  * Converts the different renderable object types to draw-calls.
  */
 
+#include "BLI_bounds.hh"
+#include "BLI_math_matrix.hh"
+
+#include "BKE_object.hh"
 #include "BKE_paint.hh"
 #include "BKE_paint_bvh.hh"
 #include "DNA_curves_types.h"
@@ -119,6 +123,23 @@ void SyncModule::sync_volume_passes(const ObjectHandle &ob_handle,
   }
 }
 
+/**
+ * Location used to sort alpha blended objects back to front.
+ * By default this is the object origin. Objects with #OB_SORT_BY_BOUNDS use the center of the
+ * evaluated bounding box instead: the origin can be unrelated to where the geometry ends up (e.g.
+ * a Geometry Nodes plane that is rebuilt in front of the camera every frame), which sorts the
+ * object at the wrong place and lets other blended surfaces be drawn on top of it.
+ */
+static float3 alpha_blend_sort_location(const Object &ob, const float4x4 &object_to_world)
+{
+  if (ob.visibility_flag & OB_SORT_BY_BOUNDS) {
+    if (const std::optional<Bounds<float3>> bounds = BKE_object_boundbox_get(&ob)) {
+      return math::transform_point(object_to_world, math::midpoint(bounds->min, bounds->max));
+    }
+  }
+  return object_to_world.location();
+}
+
 void SyncModule::sync_alpha_blended_passes(const ObjectHandle &ob_handle,
                                            const Material &material,
                                            FunctionRef<void(const MaterialPass &, int)> sync_cb)
@@ -135,7 +156,9 @@ void SyncModule::sync_alpha_blended_passes(const ObjectHandle &ob_handle,
     PassMain::Sub *matpass = nullptr;
 
     inst_.pipelines.forward.transparent_add(ob_handle.object,
-                                            ob_handle.object_to_world(instance).location(),
+                                            alpha_blend_sort_location(
+                                                *ob_handle.object,
+                                                ob_handle.object_to_world(instance)),
                                             blender_mat,
                                             material.shading.gpumat,
                                             prepass,

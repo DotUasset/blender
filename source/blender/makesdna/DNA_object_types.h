@@ -250,6 +250,8 @@ enum eObject_VisibilityFlag : int {
   OB_HIDE_SURFACE_PICK = 1 << 14,
   OB_HIDE_RAYCAST = 1 << 15,
   OB_CUSTOM_DEPTH = 1 << 16,
+  /** Sort Blended (alpha blended) surfaces by the center of the bounds instead of the origin. */
+  OB_SORT_BY_BOUNDS = 1 << 17,
 };
 ENUM_OPERATORS(eObject_VisibilityFlag)
 

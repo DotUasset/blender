@@ -479,6 +479,10 @@ class OBJECT_PT_visibility(ObjectButtonsPanel, Panel):
         sub.prop(ob, "custom_stencil_value", text="Stencil Value")
         sub.prop(ob, "custom_stencil_priority", text="Stencil Priority")
 
+        layout.separator()
+        col = layout.column(heading="Blended Sorting")
+        col.prop(ob, "use_sort_by_bounds", text="Bounds Center", toggle=False)
+
 
 def has_geometry_visibility(ob):
     return ob and (

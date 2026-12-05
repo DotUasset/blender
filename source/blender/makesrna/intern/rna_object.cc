@@ -3066,6 +3066,17 @@ static void rna_def_object_visibility(StructRNA *srna)
   RNA_def_property_range(prop, 0, OB_CUSTOM_STENCIL_PRIORITY_MAX);
   RNA_def_property_ui_range(prop, 0, OB_CUSTOM_STENCIL_PRIORITY_MAX, 1, 1);
   RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_Object_internal_update_draw");
+
+  /* Blended surface sorting for EEVEE. */
+  prop = RNA_def_property(srna, "use_sort_by_bounds", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_sdna(prop, nullptr, "visibility_flag", OB_SORT_BY_BOUNDS);
+  RNA_def_property_ui_text(
+      prop,
+      "Sort by Bounds Center",
+      "Sort the Blended surfaces of this object by the center of its bounding box instead of its "
+      "origin. Useful when the geometry is far from the origin, like a plane rebuilt in front of "
+      "the camera with Geometry Nodes. Used by EEVEE Blended materials.");
+  RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_Object_internal_update_draw");
 }
 
 static void rna_def_object(BlenderRNA *brna)
