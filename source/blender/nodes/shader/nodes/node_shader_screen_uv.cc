@@ -24,9 +24,10 @@ static int node_shader_gpu_screen_uv(GPUMaterial *mat,
                                      GPUNodeStack *in,
                                      GPUNodeStack *out)
 {
-  /* The previous layer radiance buffer size is only available when transparency is enabled
-   * (forward pipeline). Reuse that flag instead of introducing a new one. */
-  GPU_material_flag_set(mat, GPU_MATFLAG_TRANSPARENT);
+  /* Do NOT set #GPU_MATFLAG_TRANSPARENT here. That flag routes the material through the sorted,
+   * alpha blended forward pass (`ForwardPipeline::transparent_add`), which changes draw order
+   * relative to other blended surfaces (sorted per object origin). The render extent is read from the
+   * uniform buffer, so this node works with any forward material. */
 
   return GPU_stack_link(
       mat, node, "node_screen_uv", in, out, GPU_kernel_globals(), GPU_shading_data());

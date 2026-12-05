@@ -1489,11 +1489,12 @@ float3 node_scene_color_impl(KernelGlobals &kg,
 
 float3 node_screen_uv_impl(KernelGlobals &kg, const ShadingData &sd)
 {
-  if (kg.pipe.use_forward_lighting && kg.pipe.use_transparency) [[static_branch]] {
-    [[resource_table]] eevee::PreviousLayerRadiance &prev_radiance = kg.previous_layer_radiance;
-
-    float2 tex_size = float2(textureSize(prev_radiance.previous_layer_radiance_tx, 0));
-    return float3(sd.frag_co.xy / tex_size, 0.0f);
+  /* Only the forward pipeline is supported (0 elsewhere, same as before). This must not depend on
+   * the previous layer resources: those are only bound to alpha blended (sorted) surfaces. */
+  if (kg.pipe.use_forward_lighting) [[static_branch]] {
+    /* Render extent == extent of the previous layer radiance buffer. */
+    float2 extent = float2(kg.uniforms.uniform_buf.film.render_extent);
+    return float3(sd.frag_co.xy / extent, 0.0f);
   }
   return float3(0.0f);
 }
@@ -1501,16 +1502,13 @@ float3 node_screen_uv_impl(KernelGlobals &kg, const ShadingData &sd)
 /* View Size Node Implementation.
  *
  * Returns the pixel dimensions of the current view (width, height, 0.0).
- * Uses the same extent as Screen UV / Scene Color: the render extent from the
- * previous layer radiance texture (not the padded HiZ size). */
+ * Uses the same extent as Screen UV / Scene Color: the render extent (not the padded HiZ size). */
 
 float3 node_view_size_impl(KernelGlobals &kg, const ShadingData &sd)
 {
-  if (kg.pipe.use_forward_lighting && kg.pipe.use_transparency) [[static_branch]] {
-    [[resource_table]] eevee::PreviousLayerRadiance &prev_radiance = kg.previous_layer_radiance;
-
-    int2 extent = textureSize(prev_radiance.previous_layer_radiance_tx, 0);
-    return float3(float2(extent), 0.0f);
+  /* See node_screen_uv_impl(). */
+  if (kg.pipe.use_forward_lighting) [[static_branch]] {
+    return float3(float2(kg.uniforms.uniform_buf.film.render_extent), 0.0f);
   }
   return float3(0.0f);
 }
