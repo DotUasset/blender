@@ -3054,6 +3054,18 @@ static void rna_def_object_visibility(StructRNA *srna)
   RNA_def_property_range(prop, 0, 255);
   RNA_def_property_ui_range(prop, 0, 255, 1, 1);
   RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_Object_internal_update_draw");
+
+  prop = RNA_def_property(srna, "custom_stencil_priority", PROP_INT, PROP_NONE);
+  RNA_def_property_int_sdna(prop, nullptr, "custom_stencil_priority");
+  RNA_def_property_ui_text(
+      prop,
+      "Custom Stencil Priority",
+      "Draw priority in the Custom Depth and Custom Stencil passes. Objects only compete in depth "
+      "with objects of the same priority, and an object always overwrites the Custom Depth and "
+      "Custom Stencil of lower priority objects wherever it is drawn, regardless of distance");
+  RNA_def_property_range(prop, 0, OB_CUSTOM_STENCIL_PRIORITY_MAX);
+  RNA_def_property_ui_range(prop, 0, OB_CUSTOM_STENCIL_PRIORITY_MAX, 1, 1);
+  RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_Object_internal_update_draw");
 }
 
 static void rna_def_object(BlenderRNA *brna)

@@ -516,18 +516,9 @@ void ForwardPipeline::sync()
     sub.bind_resources(inst_.planar_probes);
   }
 
-  /* Custom Depth/Stencil pass (drawn before transparency). */
+  /* Custom Depth/Stencil pass (drawn before transparency).
+   * One pass per stencil priority (see #ForwardPipeline::custom_depth_stencil_groups_). */
   {
-    custom_depth_stencil_ps_.init();
-
-    {
-      /* Common resources. */
-      custom_depth_stencil_ps_.bind_texture(RBUFS_UTILITY_TEX_SLOT, inst_.pipelines.utility_tx);
-
-      custom_depth_stencil_ps_.bind_resources(inst_.uniform_data);
-      custom_depth_stencil_ps_.bind_resources(inst_.sampling);
-    }
-
     const DRWState state = DRW_STATE_WRITE_COLOR | DRW_STATE_WRITE_DEPTH |
                            DRW_STATE_CLIP_CONTROL_UNIT_RANGE | inst_.film.depth.test_state;
 
@@ -535,10 +526,25 @@ void ForwardPipeline::sync()
         "CustomDepthStencil.SingleSided",
         "CustomDepthStencil.DoubleSided"};
 
-    for (bool double_sided : {false, true}) {
-      PassMain::Sub *&pass = custom_depth_stencil_subpasses_[double_sided];
-      pass = &custom_depth_stencil_ps_.sub(subpass_names[double_sided]);
-      pass->state_set(double_sided ? state : (state | DRW_STATE_CULL_BACK));
+    for (CustomDepthStencilGroup &group : custom_depth_stencil_groups_) {
+      group.is_used = false;
+
+      PassMain &ps = group.ps;
+      ps.init();
+
+      {
+        /* Common resources. */
+        ps.bind_texture(RBUFS_UTILITY_TEX_SLOT, inst_.pipelines.utility_tx);
+
+        ps.bind_resources(inst_.uniform_data);
+        ps.bind_resources(inst_.sampling);
+      }
+
+      for (bool double_sided : {false, true}) {
+        PassMain::Sub *&pass = group.subpasses[double_sided];
+        pass = &ps.sub(subpass_names[double_sided]);
+        pass->state_set(double_sided ? state : (state | DRW_STATE_CULL_BACK));
+      }
     }
   }
 
@@ -868,9 +874,20 @@ void ForwardPipeline::render(View &view,
   if (has_custom_depth_stencil_) {
     GPU_debug_group_begin("Forward.CustomDepthStencil");
     custom_depth_stencil_fb_.bind();
-    custom_depth_stencil_fb_.clear_depth(inst_.film.depth.clear_value);
+    /* The depth and stencil outputs are only cleared once. They accumulate across priorities. */
     custom_depth_stencil_fb_.clear_color(float4(0.0f, 0.0f, 0.0f, 0.0f));
-    inst_.manager->submit(custom_depth_stencil_ps_, view);
+    /* Render from lowest to highest priority. Each group starts with a fresh hardware depth buffer
+     * so that it does not depth test against the groups of lower priority. This makes a higher
+     * priority object always overwrite the depth and stencil of the lower priority ones wherever
+     * it is rasterized, even if they intersect or are coplanar. */
+    for (CustomDepthStencilGroup &group : custom_depth_stencil_groups_) {
+      if (!group.is_used) {
+        continue;
+      }
+      custom_depth_stencil_fb_.bind();
+      custom_depth_stencil_fb_.clear_depth(inst_.film.depth.clear_value);
+      inst_.manager->submit(group.ps, view);
+    }
     GPU_debug_group_end();
     transparent_fb.bind();
   }

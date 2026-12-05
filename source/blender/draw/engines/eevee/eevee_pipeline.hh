@@ -12,7 +12,12 @@
 
 #pragma once
 
+#include <algorithm>
+#include <array>
+
 #include "BLI_math_bits.hh"
+
+#include "DNA_object_types.h"
 
 #include "DRW_render.hh"
 
@@ -272,9 +277,21 @@ class ForwardPipeline {
   gpu::FrameBuffer *transparent_fb_ptr_ = nullptr;
   gpu::Texture *depth_tx_ptr_ = nullptr;
 
-  /** Custom Depth/Stencil pass. */
-  PassMain custom_depth_stencil_ps_ = {"Forward.CustomDepthStencil"};
-  PassMain::Sub *custom_depth_stencil_subpasses_[2 /*DoubleSided*/] = {nullptr};
+  /**
+   * Custom Depth/Stencil pass.
+   * Objects are split in one group per #Object.custom_stencil_priority. Groups are rendered from
+   * lowest to highest priority and the hardware depth buffer is cleared between each group. This
+   * way, objects only compete in depth with objects of the same priority, and a higher priority
+   * group always overwrites the output of the lower priority ones where it is rasterized.
+   */
+  static constexpr int custom_depth_priority_count_ = OB_CUSTOM_STENCIL_PRIORITY_MAX + 1;
+  struct CustomDepthStencilGroup {
+    PassMain ps = {"Forward.CustomDepthStencil"};
+    PassMain::Sub *subpasses[2 /*DoubleSided*/] = {nullptr};
+    /** True if at least one object was added to this group during sync. */
+    bool is_used = false;
+  };
+  std::array<CustomDepthStencilGroup, custom_depth_priority_count_> custom_depth_stencil_groups_;
 
   struct TransparencyBuffer {
     /* Channels are packed separately for technical reason (see eevee_surf_forward_frag.glsl for
@@ -303,10 +320,16 @@ class ForwardPipeline {
   PassMain::Sub *material_opaque_add(const Object *ob,
                                      blender::Material *blender_mat,
                                      GPUMaterial *gpumat);
-  PassMain::Sub *custom_depth_stencil_add(blender::Material *blender_mat, GPUMaterial *gpumat)
+  PassMain::Sub *custom_depth_stencil_add(const Object *ob,
+                                          blender::Material *blender_mat,
+                                          GPUMaterial *gpumat)
   {
     const bool double_sided = !(blender_mat->blend_flag & MA_BL_CULL_BACKFACE);
-    return &custom_depth_stencil_subpasses_[double_sided]->sub(GPU_material_get_name(gpumat));
+    const int priority = std::clamp(
+        int(ob->custom_stencil_priority), 0, OB_CUSTOM_STENCIL_PRIORITY_MAX);
+    CustomDepthStencilGroup &group = custom_depth_stencil_groups_[priority];
+    group.is_used = true;
+    return &group.subpasses[double_sided]->sub(GPU_material_get_name(gpumat));
   }
 
   void transparent_add(const Object *ob,
@@ -1027,7 +1050,7 @@ class PipelineModule {
       case MAT_PIPE_FORWARD:
         return forward.material_opaque_add(ob, blender_mat, gpumat);
       case MAT_PIPE_CUSTOM_DEPTH_STENCIL:
-        return forward.custom_depth_stencil_add(blender_mat, gpumat);
+        return forward.custom_depth_stencil_add(ob, blender_mat, gpumat);
       case MAT_PIPE_SHADOW:
         return shadow.surface_material_add(blender_mat, gpumat);
       case MAT_PIPE_CAPTURE:

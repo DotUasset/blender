@@ -477,6 +477,7 @@ class OBJECT_PT_visibility(ObjectButtonsPanel, Panel):
         sub = col.column()
         sub.active = ob.use_custom_depth
         sub.prop(ob, "custom_stencil_value", text="Stencil Value")
+        sub.prop(ob, "custom_stencil_priority", text="Stencil Priority")
 
 
 def has_geometry_visibility(ob):

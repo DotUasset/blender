@@ -253,6 +253,9 @@ enum eObject_VisibilityFlag : int {
 };
 ENUM_OPERATORS(eObject_VisibilityFlag)
 
+/** Highest value of #Object.custom_stencil_priority (priority groups are 0..MAX, inclusive). */
+#define OB_CUSTOM_STENCIL_PRIORITY_MAX 7
+
 /** #Object.shapeflag */
 enum eObject_ShapeFlag : char {
   OB_SHAPE_LOCK = 1 << 0,
@@ -659,6 +662,13 @@ struct Object {
 
   /** Custom Stencil value (0-255) for Custom Depth pass. */
   int custom_stencil_value = 0;
+  /**
+   * Draw priority (0-#OB_CUSTOM_STENCIL_PRIORITY_MAX) for the Custom Depth pass.
+   * Objects are depth tested only against objects of the same priority. Higher priority objects
+   * always overwrite lower priority ones where they are rasterized.
+   * NOTE: Together with #custom_stencil_value this keeps the following pointer 8 bytes aligned.
+   */
+  int custom_stencil_priority = 0;
 
   struct PreviewImage *preview = nullptr;
 
