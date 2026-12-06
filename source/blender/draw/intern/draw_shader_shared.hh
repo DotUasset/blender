@@ -466,8 +466,6 @@ enum [[host_shared]] eObjectInfoFlag : uint32_t {
   OBJECT_ACTIVE_EDIT_MODE = (1u << 6u),
   /* Object is rendered into the Custom Depth / Custom Stencil pass. */
   OBJECT_CUSTOM_DEPTH = (1u << 7u),
-  /* Object combines (bitwise OR) its custom stencil with the lower priority objects. */
-  OBJECT_CUSTOM_STENCIL_COMBINE = (1u << 8u),
   /* Avoid skipped info to change culling. */
   OBJECT_NO_INFO = ~OBJECT_HOLDOUT
 };

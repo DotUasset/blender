@@ -478,7 +478,7 @@ class OBJECT_PT_visibility(ObjectButtonsPanel, Panel):
         sub.active = ob.use_custom_depth
         sub.prop(ob, "custom_stencil_value", text="Stencil Value")
         sub.prop(ob, "custom_stencil_priority", text="Stencil Priority")
-        sub.prop(ob, "use_custom_stencil_combine", text="Combine Stencil")
+        sub.prop(ob, "custom_stencil_write_mask", text="Stencil Write Mask")
 
         layout.separator()
         col = layout.column(heading="Blended Sorting")

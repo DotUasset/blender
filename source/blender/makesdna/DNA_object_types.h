@@ -252,10 +252,29 @@ enum eObject_VisibilityFlag : int {
   OB_CUSTOM_DEPTH = 1 << 16,
   /** Sort Blended (alpha blended) surfaces by the center of the bounds instead of the origin. */
   OB_SORT_BY_BOUNDS = 1 << 17,
-  /** Combine (bitwise OR) the custom stencil with the one of lower priority objects. */
-  OB_CUSTOM_STENCIL_COMBINE = 1 << 18,
+  /* Bit 18 is unused. Bits 19 to 22 store #eObjectCustomStencilWriteMask, see below. */
 };
 ENUM_OPERATORS(eObject_VisibilityFlag)
+
+/**
+ * Custom Stencil write mask (like the Custom Depth Stencil Write Mask of Unreal Engine).
+ * Stored in 4 bits of #Object.visibility_flag (see #OB_CUSTOM_STENCIL_WRITE_MASK_SHIFT).
+ * With a bit selected, the object only writes that bit of its stencil value and keeps the other
+ * bits written by the lower priority objects drawn below it.
+ */
+#define OB_CUSTOM_STENCIL_WRITE_MASK_SHIFT 19
+#define OB_CUSTOM_STENCIL_WRITE_MASK_BITS 0xF
+enum eObjectCustomStencilWriteMask {
+  OB_CUSTOM_STENCIL_WRITE_ALL = 0,
+  OB_CUSTOM_STENCIL_WRITE_BIT_1 = 1,
+  OB_CUSTOM_STENCIL_WRITE_BIT_2 = 2,
+  OB_CUSTOM_STENCIL_WRITE_BIT_3 = 3,
+  OB_CUSTOM_STENCIL_WRITE_BIT_4 = 4,
+  OB_CUSTOM_STENCIL_WRITE_BIT_5 = 5,
+  OB_CUSTOM_STENCIL_WRITE_BIT_6 = 6,
+  OB_CUSTOM_STENCIL_WRITE_BIT_7 = 7,
+  OB_CUSTOM_STENCIL_WRITE_BIT_8 = 8,
+};
 
 /** Highest value of #Object.custom_stencil_priority (priority groups are 0..MAX, inclusive). */
 #define OB_CUSTOM_STENCIL_PRIORITY_MAX 7

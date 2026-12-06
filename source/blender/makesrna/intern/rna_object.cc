@@ -123,6 +123,23 @@ const EnumPropertyItem rna_enum_object_empty_drawtype_items[] = {
     {0, nullptr, 0, nullptr, nullptr},
 };
 
+static const EnumPropertyItem rna_enum_object_custom_stencil_write_mask_items[] = {
+    {OB_CUSTOM_STENCIL_WRITE_ALL,
+     "ALL",
+     0,
+     "All Bits",
+     "Write the whole stencil value. Overlapping objects replace each other"},
+    {OB_CUSTOM_STENCIL_WRITE_BIT_1, "BIT_1", 0, "Bit 1", "Only write bit 1 (value 1)"},
+    {OB_CUSTOM_STENCIL_WRITE_BIT_2, "BIT_2", 0, "Bit 2", "Only write bit 2 (value 2)"},
+    {OB_CUSTOM_STENCIL_WRITE_BIT_3, "BIT_3", 0, "Bit 3", "Only write bit 3 (value 4)"},
+    {OB_CUSTOM_STENCIL_WRITE_BIT_4, "BIT_4", 0, "Bit 4", "Only write bit 4 (value 8)"},
+    {OB_CUSTOM_STENCIL_WRITE_BIT_5, "BIT_5", 0, "Bit 5", "Only write bit 5 (value 16)"},
+    {OB_CUSTOM_STENCIL_WRITE_BIT_6, "BIT_6", 0, "Bit 6", "Only write bit 6 (value 32)"},
+    {OB_CUSTOM_STENCIL_WRITE_BIT_7, "BIT_7", 0, "Bit 7", "Only write bit 7 (value 64)"},
+    {OB_CUSTOM_STENCIL_WRITE_BIT_8, "BIT_8", 0, "Bit 8", "Only write bit 8 (value 128)"},
+    {0, nullptr, 0, nullptr, nullptr},
+};
+
 static const EnumPropertyItem rna_enum_object_empty_image_depth_items[] = {
     {OB_EMPTY_IMAGE_DEPTH_DEFAULT, "DEFAULT", 0, "Default", ""},
     {OB_EMPTY_IMAGE_DEPTH_FRONT, "FRONT", 0, "Front", ""},
@@ -773,6 +790,22 @@ static void rna_Object_empty_display_type_set(PointerRNA *ptr, int value)
   Object *ob = static_cast<Object *>(ptr->data);
 
   BKE_object_empty_draw_type_set(ob, value);
+}
+
+static int rna_Object_custom_stencil_write_mask_get(PointerRNA *ptr)
+{
+  const Object *ob = static_cast<Object *>(ptr->data);
+  return (int(ob->visibility_flag) >> OB_CUSTOM_STENCIL_WRITE_MASK_SHIFT) &
+         OB_CUSTOM_STENCIL_WRITE_MASK_BITS;
+}
+
+static void rna_Object_custom_stencil_write_mask_set(PointerRNA *ptr, int value)
+{
+  Object *ob = static_cast<Object *>(ptr->data);
+  int flag = int(ob->visibility_flag) &
+             ~(OB_CUSTOM_STENCIL_WRITE_MASK_BITS << OB_CUSTOM_STENCIL_WRITE_MASK_SHIFT);
+  flag |= (value & OB_CUSTOM_STENCIL_WRITE_MASK_BITS) << OB_CUSTOM_STENCIL_WRITE_MASK_SHIFT;
+  ob->visibility_flag = eObject_VisibilityFlag(flag);
 }
 
 static void rna_Object_parent_bone_set(PointerRNA *ptr, const char *value)
@@ -3067,15 +3100,19 @@ static void rna_def_object_visibility(StructRNA *srna)
   RNA_def_property_ui_range(prop, 0, OB_CUSTOM_STENCIL_PRIORITY_MAX, 1, 1);
   RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_Object_internal_update_draw");
 
-  prop = RNA_def_property(srna, "use_custom_stencil_combine", PROP_BOOLEAN, PROP_NONE);
-  RNA_def_property_boolean_sdna(prop, nullptr, "visibility_flag", OB_CUSTOM_STENCIL_COMBINE);
+  prop = RNA_def_property(srna, "custom_stencil_write_mask", PROP_ENUM, PROP_NONE);
+  RNA_def_property_enum_items(prop, rna_enum_object_custom_stencil_write_mask_items);
+  RNA_def_property_enum_funcs(prop,
+                              "rna_Object_custom_stencil_write_mask_get",
+                              "rna_Object_custom_stencil_write_mask_set",
+                              nullptr);
   RNA_def_property_ui_text(
       prop,
-      "Combine Stencil",
-      "Combine the Custom Stencil value of this object with the one of the lower priority objects "
-      "drawn below it using a bitwise OR, instead of replacing it. Use bit flag stencil values "
-      "(1, 2, 4, ...) to keep every mask complete where objects overlap. The Custom Depth is still "
-      "replaced by the higher priority object.");
+      "Stencil Write Mask",
+      "Bits of the Custom Stencil value this object writes. With a single bit selected, the "
+      "other bits written by lower priority objects drawn below it are kept, so overlapping "
+      "objects can all be read with a bit test. Objects that overlap need different stencil "
+      "priorities.");
   RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_Object_internal_update_draw");
 
   /* Blended surface sorting for EEVEE. */

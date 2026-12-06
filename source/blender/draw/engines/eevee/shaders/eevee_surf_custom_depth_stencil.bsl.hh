@@ -109,9 +109,12 @@ void surf_custom_depth_stencil([[resource_table]] KernelGlobals &kg,
   /* Output the object's custom stencil value. */
   ObjectInfos ob_infos = kg.object_infos_get(sd);
   uint stencil = ob_infos.custom_stencil & 0xFFu;
-  if (flag_test(ob_infos.flag, OBJECT_CUSTOM_STENCIL_COMBINE)) {
-    /* Keep the bits of the lower priority objects drawn below this one. */
-    stencil |= texelFetch(stencil_prev.custom_stencil_prev_tx, int2(frag_co.xy), 0).x;
+  uint write_mask = (ob_infos.custom_stencil >> 8u) & 0xFFu;
+  if (write_mask != 0u && write_mask != 0xFFu) {
+    /* Stencil write mask: only write the masked bits and keep the other bits written by the lower
+     * priority objects drawn below this one. */
+    uint previous = texelFetch(stencil_prev.custom_stencil_prev_tx, int2(frag_co.xy), 0).x;
+    stencil = (previous & ~write_mask) | (stencil & write_mask);
   }
   frag_out.stencil = stencil;
 }

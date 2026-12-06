@@ -887,7 +887,7 @@ void ForwardPipeline::render(View &view,
         continue;
       }
       /* Snapshot of the stencil written by the lower priority groups. Objects using
-       * #OB_CUSTOM_STENCIL_COMBINE read it to combine their value with it. */
+       * a Stencil Write Mask (#eObjectCustomStencilWriteMask) read it to keep the other bits. */
       GPU_texture_copy(custom_stencil_prev_tx_, custom_stencil_tx_);
       custom_depth_stencil_fb_.bind();
       custom_depth_stencil_fb_.clear_depth(inst_.film.depth.clear_value);
