@@ -28,6 +28,11 @@ float4 closure_to_rgba_custom_depth_stencil(KernelGlobals &kg, ShadingData &sd, 
 
 namespace eevee {
 
+/* Stencil accumulated by the lower priority groups, see #ForwardPipeline::render. */
+struct CustomStencilPrevious {
+  [[sampler(CUSTOM_STENCIL_PREV_TEX_SLOT)]] usampler2D custom_stencil_prev_tx;
+};
+
 struct CustomDepthStencilFragOut {
   [[frag_color(CUSTOM_DEPTH_STENCIL_FRAG_OUT_DEPTH)]] float depth;
   [[frag_color(CUSTOM_DEPTH_STENCIL_FRAG_OUT_STENCIL)]] uint stencil;
@@ -39,6 +44,7 @@ void surf_custom_depth_stencil([[resource_table]] KernelGlobals &kg,
                                [[resource_table]] const Uniform &uni,
                                [[resource_table]] const Sampling &sampling,
                                [[resource_table]] const UtilityTexture & /*util_tx*/,
+                               [[resource_table]] const CustomStencilPrevious &stencil_prev,
                                [[resource_table]] const draw::View &views,
                                [[frag_coord]] const float4 frag_co,
                                [[in]] const VertOutCommon &interp,
@@ -102,7 +108,12 @@ void surf_custom_depth_stencil([[resource_table]] KernelGlobals &kg,
 
   /* Output the object's custom stencil value. */
   ObjectInfos ob_infos = kg.object_infos_get(sd);
-  frag_out.stencil = ob_infos.custom_stencil & 0xFFu;
+  uint stencil = ob_infos.custom_stencil & 0xFFu;
+  if (flag_test(ob_infos.flag, OBJECT_CUSTOM_STENCIL_COMBINE)) {
+    /* Keep the bits of the lower priority objects drawn below this one. */
+    stencil |= texelFetch(stencil_prev.custom_stencil_prev_tx, int2(frag_co.xy), 0).x;
+  }
+  frag_out.stencil = stencil;
 }
 
 }  // namespace eevee

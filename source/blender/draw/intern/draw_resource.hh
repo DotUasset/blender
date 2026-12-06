@@ -118,6 +118,9 @@ inline void ObjectInfos::sync(const draw::ObjectRef ref,
 
   bool use_custom_depth = (ref.object->visibility_flag & OB_CUSTOM_DEPTH) != 0;
   SET_FLAG_FROM_TEST(flag, use_custom_depth, eObjectInfoFlag::OBJECT_CUSTOM_DEPTH);
+  SET_FLAG_FROM_TEST(flag,
+                     use_custom_depth && (ref.object->visibility_flag & OB_CUSTOM_STENCIL_COMBINE),
+                     eObjectInfoFlag::OBJECT_CUSTOM_STENCIL_COMBINE);
   custom_stencil = use_custom_depth ? uint(ref.object->custom_stencil_value) : 0u;
 
   if (ref.object->shadow_terminator_normal_offset > 0.0f) {

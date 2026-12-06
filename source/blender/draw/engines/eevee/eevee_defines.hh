@@ -258,6 +258,8 @@
 /* Custom Depth/Stencil pass for forward pipeline. */
 #define CUSTOM_DEPTH_TEX_SLOT 17
 #define CUSTOM_STENCIL_TEX_SLOT 18
+/* Only used by the Custom Depth/Stencil pass itself. Stencil of the lower priority groups. */
+#define CUSTOM_STENCIL_PREV_TEX_SLOT 19
 
 #define GBUF_CLOSURE_TEX_SLOT 17
 #define GBUF_NORMAL_TEX_SLOT 18

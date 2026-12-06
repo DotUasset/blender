@@ -3067,6 +3067,17 @@ static void rna_def_object_visibility(StructRNA *srna)
   RNA_def_property_ui_range(prop, 0, OB_CUSTOM_STENCIL_PRIORITY_MAX, 1, 1);
   RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_Object_internal_update_draw");
 
+  prop = RNA_def_property(srna, "use_custom_stencil_combine", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_sdna(prop, nullptr, "visibility_flag", OB_CUSTOM_STENCIL_COMBINE);
+  RNA_def_property_ui_text(
+      prop,
+      "Combine Stencil",
+      "Combine the Custom Stencil value of this object with the one of the lower priority objects "
+      "drawn below it using a bitwise OR, instead of replacing it. Use bit flag stencil values "
+      "(1, 2, 4, ...) to keep every mask complete where objects overlap. The Custom Depth is still "
+      "replaced by the higher priority object.");
+  RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_Object_internal_update_draw");
+
   /* Blended surface sorting for EEVEE. */
   prop = RNA_def_property(srna, "use_sort_by_bounds", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_sdna(prop, nullptr, "visibility_flag", OB_SORT_BY_BOUNDS);

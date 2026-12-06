@@ -538,6 +538,7 @@ void ForwardPipeline::sync()
 
         ps.bind_resources(inst_.uniform_data);
         ps.bind_resources(inst_.sampling);
+        ps.bind_texture(CUSTOM_STENCIL_PREV_TEX_SLOT, &custom_stencil_prev_tx_);
       }
 
       for (bool double_sided : {false, true}) {
@@ -826,6 +827,7 @@ void ForwardPipeline::render(View &view,
   if (has_custom_depth_stencil_) {
     custom_depth_tx_.acquire_2d(extent, gpu::TextureFormat::SFLOAT_32);
     custom_stencil_tx_.acquire_2d(extent, gpu::TextureFormat::UINT_8);
+    custom_stencil_prev_tx_.acquire_2d(extent, gpu::TextureFormat::UINT_8);
     custom_depth_stencil_depth_tx_.acquire_2d(extent, inst_.render_buffers.depth_format);
     custom_depth_stencil_fb_.ensure(GPU_ATTACHMENT_TEXTURE(custom_depth_stencil_depth_tx_),
                                     GPU_ATTACHMENT_TEXTURE(custom_depth_tx_),
@@ -884,6 +886,9 @@ void ForwardPipeline::render(View &view,
       if (!group.is_used) {
         continue;
       }
+      /* Snapshot of the stencil written by the lower priority groups. Objects using
+       * #OB_CUSTOM_STENCIL_COMBINE read it to combine their value with it. */
+      GPU_texture_copy(custom_stencil_prev_tx_, custom_stencil_tx_);
       custom_depth_stencil_fb_.bind();
       custom_depth_stencil_fb_.clear_depth(inst_.film.depth.clear_value);
       inst_.manager->submit(group.ps, view);
@@ -918,6 +923,7 @@ void ForwardPipeline::render(View &view,
   if (has_custom_depth_stencil_) {
     custom_depth_tx_.release();
     custom_stencil_tx_.release();
+    custom_stencil_prev_tx_.release();
     custom_depth_stencil_depth_tx_.release();
   }
   transparent_fb_ptr_ = nullptr;

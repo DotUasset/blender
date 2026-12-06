@@ -252,6 +252,8 @@ enum eObject_VisibilityFlag : int {
   OB_CUSTOM_DEPTH = 1 << 16,
   /** Sort Blended (alpha blended) surfaces by the center of the bounds instead of the origin. */
   OB_SORT_BY_BOUNDS = 1 << 17,
+  /** Combine (bitwise OR) the custom stencil with the one of lower priority objects. */
+  OB_CUSTOM_STENCIL_COMBINE = 1 << 18,
 };
 ENUM_OPERATORS(eObject_VisibilityFlag)
 

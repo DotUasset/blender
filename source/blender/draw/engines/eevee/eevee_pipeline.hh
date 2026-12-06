@@ -270,6 +270,8 @@ class ForwardPipeline {
   /** Custom Depth/Stencil pass resources. */
   TextureFromPool custom_depth_tx_;
   TextureFromPool custom_stencil_tx_;
+  /** Copy of #custom_stencil_tx_ taken before each priority group (read by combining objects). */
+  TextureFromPool custom_stencil_prev_tx_;
   TextureFromPool custom_depth_stencil_depth_tx_;
   Framebuffer custom_depth_stencil_fb_ = {"Forward.CustomDepthStencil"};
 
