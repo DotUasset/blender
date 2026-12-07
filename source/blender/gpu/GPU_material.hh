@@ -246,12 +246,15 @@ uint64_t GPU_material_uuid_get(GPUMaterial *mat);
  * \param code: Code of the function body (line breaks are kept for error reporting). It reads the
  * inputs by their names and assigns `out_value`.
  * \param input_names: Name of each input, used as parameter name of the generated function.
+ * \param uses_scene_access: Pass kernel globals and shading data, and define the scene-access
+ * helpers used by the expression.
  * \return The name of the library function, or an empty string if the expression is invalid.
  */
 std::string GPU_material_custom_expression_add(GPUMaterial *material,
                                                const char *signature,
                                                const char *code,
-                                               Span<std::string> input_names);
+                                               Span<std::string> input_names,
+                                               bool uses_scene_access);
 
 /**
  * Definitions of all the functions registered with #GPU_material_custom_expression_add().

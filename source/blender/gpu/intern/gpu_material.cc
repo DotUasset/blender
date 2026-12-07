@@ -60,6 +60,8 @@ struct CustomExpressionFunction {
   /** User code, line breaks included. */
   std::string code;
   Vector<std::string> input_names;
+  /** Whether the expression needs kernel globals and shading data for its scene-access helpers. */
+  bool uses_scene_access;
 };
 #define MAX_COLOR_BAND 128
 #define MAX_GPU_SKIES 8
@@ -672,7 +674,8 @@ static const char *custom_expression_letter_to_glsl_type(const char letter)
 std::string GPU_material_custom_expression_add(GPUMaterial *material,
                                                const char *signature,
                                                const char *code,
-                                               Span<std::string> input_names)
+                                               Span<std::string> input_names,
+                                               const bool uses_scene_access)
 {
   const int inputs_num = int(input_names.size());
   if (inputs_num > GPU_CUSTOM_EXPRESSION_MAX_INPUTS || strlen(signature) != size_t(inputs_num + 1))
@@ -695,21 +698,31 @@ std::string GPU_material_custom_expression_add(GPUMaterial *material,
   for (const std::string &name : input_names) {
     hash_string(name);
   }
+  if (uses_scene_access) {
+    hash_string("scene_access");
+  }
 
   char name[MAX_FUNCTION_NAME];
   SNPRINTF(name, "custom_expr_%016llx_%s", (unsigned long long)hash, signature);
 
-  /* Types of the parameters: the inputs, then the result. */
+  /* Types of the parameters: the inputs, optional scene-access data, then the result. */
   GPUType param_types[MAX_PARAMETER];
   GPUFunctionQual param_quals[MAX_PARAMETER];
   for (const int i : IndexRange(inputs_num)) {
     param_types[i] = custom_expression_letter_to_gpu_type(signature[i + 1]);
     param_quals[i] = FUNCTION_QUAL_IN;
   }
-  param_types[inputs_num] = custom_expression_letter_to_gpu_type(signature[0]);
-  param_quals[inputs_num] = FUNCTION_QUAL_OUT;
+  int params_num = inputs_num;
+  if (uses_scene_access) {
+    param_types[params_num] = GPU_KERNEL_GLOBALS;
+    param_quals[params_num++] = FUNCTION_QUAL_IN;
+    param_types[params_num] = GPU_SHADING_DATA;
+    param_quals[params_num++] = FUNCTION_QUAL_IN;
+  }
+  param_types[params_num] = custom_expression_letter_to_gpu_type(signature[0]);
+  param_quals[params_num++] = FUNCTION_QUAL_OUT;
 
-  if (!gpu_material_library_add_runtime_function(name, param_types, param_quals, inputs_num + 1)) {
+  if (!gpu_material_library_add_runtime_function(name, param_types, param_quals, params_num)) {
     return "";
   }
 
@@ -723,6 +736,7 @@ std::string GPU_material_custom_expression_add(GPUMaterial *material,
   function.signature = signature;
   function.code = code;
   function.input_names = Vector<std::string>(input_names);
+  function.uses_scene_access = uses_scene_access;
   material->custom_expressions.append(std::move(function));
   return name;
 }
@@ -737,15 +751,36 @@ std::string GPU_material_custom_expression_source(const GPUMaterial *material)
       source += " " + function.input_names[i] + ", ";
     }
     const char *result_type = custom_expression_letter_to_glsl_type(function.signature[0]);
+    if (function.uses_scene_access) {
+      source += "KernelGlobals kg, _ref(ShadingData, sd), ";
+    }
     source += std::string("_ref(") + result_type + ", out_value))\n{\n";
     /* Make sure the result is always initialized. */
     source += std::string("  out_value = ") + result_type + "(0.0);\n";
+    if (function.uses_scene_access) {
+      /* Keep the helper definitions local to this function. Scene-access implementations are only
+       * available to the fragment stage, just like their corresponding shader nodes. */
+      source += "#ifdef GPU_VERTEX_SHADER\n";
+      source += "#define ScreenUV() float2(0.0f)\n";
+      source += "#define ViewSize() float2(0.0f)\n";
+      source += "#define SceneColor(uv) float3(0.0f)\n";
+      source += "#else\n";
+      source += "#define ScreenUV() (node_screen_uv_impl(kg, sd).xy)\n";
+      source += "#define ViewSize() (node_view_size_impl(kg, sd).xy)\n";
+      source += "#define SceneColor(uv) (node_scene_color_impl(kg, sd, uv, false))\n";
+      source += "#endif\n";
+    }
     /* Errors in the user code are reported against the "custom_expression" file, with the line
      * number of the line in the Text data-block (the code keeps its line breaks). Without this the
      * compiler blames whatever file was emitted before this function. */
     source += "#line 1 \"custom_expression\"\n";
     source += function.code + "\n";
     source += "#line 1 \"custom_expression_end\"\n";
+    if (function.uses_scene_access) {
+      source += "#undef ScreenUV\n";
+      source += "#undef ViewSize\n";
+      source += "#undef SceneColor\n";
+    }
     source += "}\n\n";
   }
   return source;

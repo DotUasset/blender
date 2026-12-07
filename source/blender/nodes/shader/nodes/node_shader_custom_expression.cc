@@ -35,6 +35,7 @@
 #include "NOD_socket_items_blend.hh"
 
 #include <cmath>
+#include <cstring>
 #include <string>
 
 namespace blender {
@@ -248,6 +249,28 @@ static std::string flatten_code(const char *code)
   return result;
 }
 
+static bool is_identifier_char(const char c)
+{
+  return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
+         c == '_';
+}
+
+static bool code_contains_identifier(const std::string &code, const char *identifier)
+{
+  const size_t identifier_len = strlen(identifier);
+  for (size_t pos = code.find(identifier); pos != std::string::npos;
+       pos = code.find(identifier, pos + 1))
+  {
+    const bool starts_at_boundary = pos == 0 || !is_identifier_char(code[pos - 1]);
+    const size_t end = pos + identifier_len;
+    const bool ends_at_boundary = end == code.size() || !is_identifier_char(code[end]);
+    if (starts_at_boundary && ends_at_boundary) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /** Concatenate the lines of a Text data-block. */
 static std::string text_to_string(const Text &text)
 {
@@ -367,6 +390,10 @@ static int node_gpu(GPUMaterial *mat,
     fprintf(stderr, "Custom Expression: preprocessor directives are not supported.\n");
     return 0;
   }
+  const bool uses_scene_color = code_contains_identifier(code, "SceneColor");
+  const bool uses_scene_access = uses_scene_color ||
+                                 code_contains_identifier(code, "ScreenUV") ||
+                                 code_contains_identifier(code, "ViewSize");
 
   /* The generated function takes one parameter per input socket (named like the socket) and
    * returns the result in `out_value`. */
@@ -375,6 +402,13 @@ static int node_gpu(GPUMaterial *mat,
   for (const int i : IndexRange(storage->inputs_num)) {
     const NodeCustomExpressionInput &item = storage->inputs[i];
     const eNodeSocketDatatype socket_type = eNodeSocketDatatype(item.socket_type);
+    const StringRefNull input_name = item.name ? item.name : "";
+    if (input_name == "SceneColor" || input_name == "ScreenUV" || input_name == "ViewSize") {
+      fprintf(stderr,
+              "Custom Expression: input name \"%s\" is reserved for a scene-access helper.\n",
+              input_name.c_str());
+      return 0;
+    }
     signature += signature_letter(socket_type);
     input_names.append(item.name ? item.name : "input");
 
@@ -394,10 +428,17 @@ static int node_gpu(GPUMaterial *mat,
   }
 
   const std::string function_name = GPU_material_custom_expression_add(
-      mat, signature.c_str(), code.c_str(), input_names);
+      mat, signature.c_str(), code.c_str(), input_names, uses_scene_access);
   if (function_name.empty()) {
     fprintf(stderr, "Custom Expression: could not create the shader function.\n");
     return 0;
+  }
+  if (uses_scene_color) {
+    GPU_material_flag_set(mat, GPU_MATFLAG_TRANSPARENT | GPU_MATFLAG_SCENE_COLOR);
+  }
+  if (uses_scene_access) {
+    return GPU_stack_link(
+        mat, node, function_name.c_str(), in, out, GPU_kernel_globals(), GPU_shading_data());
   }
   return GPU_stack_link(mat, node, function_name.c_str(), in, out);
 }
@@ -417,7 +458,9 @@ void register_node_type_sh_custom_expression()
       "Each input is available as a variable with its socket name (Float is float, Integer is int, "
       "Boolean is bool, Vector is float3, Color is float4, Image is sampler2D: read it with "
       "texture()); assign the result to `out_value`. "
-      "Press Apply after editing the text. Only supported in EEVEE";
+      "Scene access is available through `float2 ScreenUV()`, `float2 ViewSize()`, and "
+      "`float3 SceneColor(float2 uv)`; these return zero in the vertex stage, and SceneColor "
+      "requires a Blended material. Press Apply after editing the text. Only supported in EEVEE";
   ntype.enum_name_legacy = "CUSTOM_EXPRESSION";
   ntype.nclass = NODE_CLASS_SCRIPT;
   ntype.declare = file_ns::node_declare;

@@ -138,4 +138,40 @@
 // #include "eevee_test_occupancy.bsl.hh"               /* IWYU pragma: export */
 // #include "eevee_test_shadow.bsl.hh"                  /* IWYU pragma: export */
 
+/* Representative output of GPU_material_custom_expression_source() for an expression using the
+ * scene-access helpers. Keep this in sync with that generator. Lower the BSL reference syntax to
+ * C++ references for this lint-only sample. */
+#define _ref(_type, _var) _type &_var
+void custom_expression_scene_access_lint(KernelGlobals kg,
+                                         _ref(ShadingData, sd),
+                                         _ref(float4, out_value))
+{
+  out_value = float4(0.0);
+#ifdef GPU_VERTEX_SHADER
+#define ScreenUV() float2(0.0f)
+#define ViewSize() float2(0.0f)
+#define SceneColor(uv) float3(0.0f)
+#else
+#define ScreenUV() (node_screen_uv_impl(kg, sd).xy)
+#define ViewSize() (node_view_size_impl(kg, sd).xy)
+#define SceneColor(uv) (node_scene_color_impl(kg, sd, uv, false))
+#endif
+  float2 uv = ScreenUV();
+  float2 px = 1.0 / ViewSize();
+  float3 c = SceneColor(uv) * 0.2270270270;
+  float o1 = 1.3846153846;
+  float w1 = 0.3162162162;
+  float o2 = 3.2307692308;
+  float w2 = 0.0702702703;
+  c += SceneColor(uv + float2(o1 * px.x, 0.0)) * w1;
+  c += SceneColor(uv - float2(o1 * px.x, 0.0)) * w1;
+  c += SceneColor(uv + float2(o2 * px.x, 0.0)) * w2;
+  c += SceneColor(uv - float2(o2 * px.x, 0.0)) * w2;
+  out_value = float4(c, 1.0);
+#undef ScreenUV
+#undef ViewSize
+#undef SceneColor
+}
+#undef _ref
+
 void main() {}
