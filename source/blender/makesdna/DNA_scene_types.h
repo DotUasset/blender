@@ -2772,6 +2772,8 @@ struct SceneEEVEE {
 
   float time_limit = 0.0f;
   char _pad2[12] = {};
+
+  struct Material *post_process_material = nullptr;
 };
 
 struct SceneGpencil {
@@ -3017,6 +3019,7 @@ struct Scene {
   struct SceneHydra hydra;
 
   bke::SceneRuntime *runtime = nullptr;
+  void *_pad = nullptr;
 #ifdef __cplusplus
   /* Return the frame rate of the scene. */
   double frames_per_second() const;

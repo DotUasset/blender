@@ -117,6 +117,7 @@
 #include "eevee_surf_forward.bsl.hh"                 /* IWYU pragma: export */
 #include "eevee_surf_hybrid.bsl.hh"                  /* IWYU pragma: export */
 #include "eevee_surf_occupancy.bsl.hh"               /* IWYU pragma: export */
+#include "eevee_surf_post_process.bsl.hh"            /* IWYU pragma: export */
 #include "eevee_surf_shadow.bsl.hh"                  /* IWYU pragma: export */
 #include "eevee_surf_volume.bsl.hh"                  /* IWYU pragma: export */
 #include "eevee_surf_world.bsl.hh"                   /* IWYU pragma: export */

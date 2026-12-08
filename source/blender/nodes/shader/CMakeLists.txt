@@ -89,6 +89,7 @@ set(SRC
   nodes/node_shader_sepcomb_xyz.cc
   nodes/node_shader_shader_to_rgb.cc
   nodes/node_shader_scene_color.cc
+  nodes/node_shader_post_process_input.cc
   nodes/node_shader_scene_depth.cc
   nodes/node_shader_scene_normal.cc
   nodes/node_shader_custom_depth.cc

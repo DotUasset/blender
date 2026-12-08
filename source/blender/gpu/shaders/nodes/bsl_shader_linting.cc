@@ -131,6 +131,7 @@
 #include "gpu_shader_material_separate_xyz.bsl.hh"             /* IWYU pragma: export */
 #include "gpu_shader_material_set.bsl.hh"                      /* IWYU pragma: export */
 #include "gpu_shader_material_scene_color.bsl.hh"              /* IWYU pragma: export */
+#include "gpu_shader_material_post_process_input.bsl.hh"       /* IWYU pragma: export */
 #include "gpu_shader_material_scene_depth.bsl.hh"              /* IWYU pragma: export */
 #include "gpu_shader_material_scene_normal.bsl.hh"             /* IWYU pragma: export */
 #include "gpu_shader_material_custom_depth.bsl.hh"             /* IWYU pragma: export */

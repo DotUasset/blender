@@ -53,6 +53,9 @@ enum eMaterialPipeline {
 
   /* Pipeline for custom depth/stencil pass (forward pipeline only). */
   MAT_PIPE_CUSTOM_DEPTH_STENCIL,
+
+  /* Fullscreen pipeline for the scene post-process material. */
+  MAT_PIPE_POST_PROCESS,
 };
 
 /**

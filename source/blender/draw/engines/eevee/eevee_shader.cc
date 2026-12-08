@@ -769,6 +769,8 @@ static SlotAllocator add_pipeline_create_info(gpu::shader::ShaderCreateInfo &inf
   info.compilation_constant(Type::bool_t, "use_additional_data", use_additional_data);
 
   info.compilation_constant(Type::bool_t, "use_custom_depth_stencil", use_custom_depth_stencil);
+  info.compilation_constant(
+      Type::bool_t, "use_post_process", pipeline_type == MAT_PIPE_POST_PROCESS);
 
   StringRefNull pipeline_info_name;
   /* Pipeline Info. */
@@ -783,6 +785,13 @@ static SlotAllocator add_pipeline_create_info(gpu::shader::ShaderCreateInfo &inf
            * pipeline. */
           info.fragment_source("eevee_surf_volume.bsl.hh");
           info.fragment_function("eevee_surf_volume");
+          break;
+        case MAT_PIPE_POST_PROCESS:
+          pipeline_info_name = "eevee_surf_post_process_infos_";
+          info.name_ += "_post_process";
+          info.define("closure_to_rgba", "closure_to_rgba_post_process");
+          info.fragment_source("eevee_surf_post_process.bsl.hh");
+          info.fragment_function("eevee_surf_post_process");
           break;
         default:
           pipeline_info_name = "eevee_surf_world_infos_";
@@ -1712,6 +1721,25 @@ void ShaderModule::material_create_info_pipelines_amend(eMaterialGeometry geomet
             .viewports(1)
             .depth_format(gpu::TextureTargetFormat::SFLOAT_32_DEPTH_UINT_8)
             .stencil_format(gpu::TextureTargetFormat::SFLOAT_32_DEPTH_UINT_8);
+
+        break;
+      }
+
+      case MAT_PIPE_POST_PROCESS: {
+        /* Scene Post Process Pipeline. */
+        r_info.pipeline_state()
+            .primitive(GPU_PRIM_TRIS)
+            .state(GPU_WRITE_COLOR,
+                   GPU_BLEND_NONE,
+                   GPU_CULL_NONE,
+                   GPU_DEPTH_NONE,
+                   GPU_STENCIL_NONE,
+                   GPU_STENCIL_OP_NONE,
+                   GPU_VERTEX_LAST)
+            .viewports(1)
+            .depth_format(gpu::TextureTargetFormat::SFLOAT_32_DEPTH_UINT_8)
+            .stencil_format(gpu::TextureTargetFormat::SFLOAT_32_DEPTH_UINT_8)
+            .color_format(gpu::TextureTargetFormat::SFLOAT_16_16_16_16);
 
         break;
       }

@@ -433,6 +433,16 @@ float3 node_scene_color_impl(KernelGlobals & /*kg*/,
   return float3(0.0f);
 }
 
+/* Post Process Input Node. */
+
+float4 node_post_process_input_impl(KernelGlobals & /*kg*/,
+                                    const ShadingData & /*sd*/,
+                                    float2 /*uv*/,
+                                    bool /*use_screen_uv*/)
+{
+  return float4(0.0f);
+}
+
 /* Scene Depth Node. */
 
 float node_scene_depth_impl(KernelGlobals & /*kg*/,

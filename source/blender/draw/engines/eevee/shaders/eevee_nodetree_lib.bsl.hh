@@ -48,6 +48,11 @@ struct CustomDepthStencil {
   [[sampler(CUSTOM_STENCIL_TEX_SLOT)]] usampler2D custom_stencil_tx;
 };
 
+/* Resource for the Scene Post Process Material input. */
+struct PostProcessInput {
+  [[sampler(POST_PROCESS_INPUT_TEX_SLOT)]] sampler2D post_process_input_tx;
+};
+
 }
 
 struct LightAccumulation {
@@ -181,6 +186,8 @@ struct KernelGlobals {
 
   [[resource_table]] [[condition(use_forward_lighting && use_transparency && use_custom_depth_stencil)]]
   eevee::CustomDepthStencil custom_depth_stencil;
+
+  [[resource_table]] [[condition(use_post_process)]] eevee::PostProcessInput post_process_input;
 
   [[resource_table]] [[condition(use_lighting_nodes)]] eevee::LightRenderData lrd;
   [[resource_table]] [[condition(use_lighting_nodes)]] eevee::ShadowRenderData srd;
@@ -1480,6 +1487,29 @@ float3 node_scene_color_impl(KernelGlobals &kg,
     return textureLod(prev_radiance.previous_layer_radiance_tx, sample_uv, 0.0f).rgb;
   }
   return float3(0.0f);
+}
+
+/* Post Process Input Node Implementation. */
+
+float4 node_post_process_input_impl(KernelGlobals &kg,
+                                    const ShadingData &sd,
+                                    float2 uv,
+                                    bool use_screen_uv)
+{
+  /* The combined buffer copy is only available to the Scene Post Process Material. */
+  if (kg.pipe.use_post_process) [[static_branch]] {
+    [[resource_table]] eevee::PostProcessInput &input = kg.post_process_input;
+
+    float2 tex_size = float2(textureSize(input.post_process_input_tx, 0));
+    float2 sample_uv = use_screen_uv ? (sd.frag_co.xy / tex_size) : uv;
+
+    /* Avoid sampling outside of the buffer. */
+    float2 half_texel = 0.5f / tex_size;
+    sample_uv = clamp(sample_uv, half_texel, 1.0f - half_texel);
+
+    return textureLod(input.post_process_input_tx, sample_uv, 0.0f);
+  }
+  return float4(0.0f);
 }
 
 /* Screen UV Node Implementation.

@@ -261,6 +261,9 @@
 /* Only used by the Custom Depth/Stencil pass itself. Stencil of the lower priority groups. */
 #define CUSTOM_STENCIL_PREV_TEX_SLOT 19
 
+/* Only used by the Scene Post Process Material. */
+#define POST_PROCESS_INPUT_TEX_SLOT 20
+
 #define GBUF_CLOSURE_TEX_SLOT 17
 #define GBUF_NORMAL_TEX_SLOT 18
 #define GBUF_HEADER_TEX_SLOT 19

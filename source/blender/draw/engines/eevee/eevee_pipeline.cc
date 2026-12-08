@@ -13,6 +13,8 @@
 #include "BLI_bounds.hh"
 #include "GPU_capabilities.hh"
 
+#include "DEG_depsgraph_query.hh"
+
 #include "eevee_instance.hh"
 #include "eevee_material.hh"
 #include "eevee_pipeline.hh"
@@ -214,6 +216,85 @@ void WorldVolumePipeline::render(View &view)
   }
 
   inst_.manager->submit(world_ps_, view);
+}
+
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Scene Post Process Pipeline
+ *
+ * \{ */
+
+void PostProcessPipeline::sync()
+{
+  is_valid_ = false;
+  post_process_source_tx_ = nullptr;
+  post_process_ps_.init();
+
+  blender::Material *material = DEG_get_evaluated(
+      inst_.depsgraph, inst_.scene->eevee.post_process_material);
+  if (material == nullptr || material->nodetree == nullptr) {
+    return;
+  }
+
+  /* We can't defer compilation in viewport image render, since we can't re-sync. */
+  const bool use_deferred_compilation = !inst_.is_viewport_image_render;
+  GPUMaterial *gpumat = inst_.shaders.material_shader_get(material,
+                                                          material->nodetree,
+                                                          MAT_PIPE_POST_PROCESS,
+                                                          MAT_GEOM_WORLD,
+                                                          use_deferred_compilation,
+                                                          nullptr);
+
+  switch (GPU_material_status(gpumat)) {
+    case GPU_MAT_SUCCESS:
+      if (GPU_material_optimization_status(gpumat) == GPU_MAT_OPTIMIZATION_QUEUED) {
+        inst_.materials.queued_optimize_shaders_count++;
+      }
+      break;
+    case GPU_MAT_QUEUED:
+      inst_.materials.queued_shaders_count++;
+      return;
+    case GPU_MAT_FAILED:
+    default:
+      return;
+  }
+
+  if (!GPU_material_flag_get(gpumat, GPU_MATFLAG_POST_PROCESS_INPUT)) {
+    return;
+  }
+
+  inst_.manager->register_layer_attributes(gpumat);
+
+  post_process_ps_.state_set(DRW_STATE_WRITE_COLOR);
+  post_process_ps_.texture_copy(&post_process_source_tx_, &post_process_input_tx_);
+  post_process_ps_.material_set(*inst_.manager, gpumat, false, inst_.anisotropic_filtering);
+  post_process_ps_.bind_texture(POST_PROCESS_INPUT_TEX_SLOT, &post_process_input_tx_);
+  post_process_ps_.bind_texture(RBUFS_UTILITY_TEX_SLOT, inst_.pipelines.utility_tx);
+  post_process_ps_.bind_resources(inst_.uniform_data);
+  post_process_ps_.bind_resources(inst_.sampling);
+  post_process_ps_.bind_resources(inst_.lights);
+  post_process_ps_.bind_resources(inst_.shadows);
+  post_process_ps_.draw_procedural(GPU_PRIM_TRIS, 1, 3);
+
+  is_valid_ = true;
+}
+
+void PostProcessPipeline::render(View &view, Framebuffer &combined_fb, int2 extent)
+{
+  if (!is_valid_) {
+    return;
+  }
+
+  /* Sampling the combined buffer while writing to it is invalid, so snapshot it first. */
+  post_process_source_tx_ = inst_.render_buffers.combined_tx;
+  post_process_input_tx_.acquire_2d(extent, inst_.render_buffers.color_format);
+
+  GPU_framebuffer_bind(combined_fb);
+  inst_.manager->submit(post_process_ps_, view);
+
+  post_process_input_tx_.release();
+  post_process_source_tx_ = nullptr;
 }
 
 /** \} */

@@ -84,6 +84,7 @@ void register_node_type_sh_radial_tiling();
 void register_node_type_sh_raycast();
 void register_node_type_sh_rgb();
 void register_node_type_sh_scene_color();
+void register_node_type_sh_post_process_input();
 void register_node_type_sh_scene_depth();
 void register_node_type_sh_scene_normal();
 void register_node_type_sh_screen_uv();

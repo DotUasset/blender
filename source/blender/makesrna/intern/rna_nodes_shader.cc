@@ -2405,6 +2405,7 @@ void RNA_def_nodes_shader(BlenderRNA *brna)
   define("ShaderNode", "ShaderNodeRGBToBW");
   define("ShaderNode", "ShaderNodeScript", def_sh_script);
   define("ShaderNode", "ShaderNodeSceneColor");
+  define("ShaderNode", "ShaderNodePostProcessInput");
   define("ShaderNode", "ShaderNodeSceneDepth");
   define("ShaderNode", "ShaderNodeSceneNormal");
   define("ShaderNode", "ShaderNodeCustomDepth");

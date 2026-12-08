@@ -125,6 +125,29 @@ class WorldVolumePipeline {
 /** \} */
 
 /* -------------------------------------------------------------------- */
+/** \name Scene Post Process Pipeline
+ *
+ * \{ */
+
+class PostProcessPipeline {
+ private:
+  Instance &inst_;
+
+  PassSimple post_process_ps_ = {"PostProcess"};
+  TextureFromPool post_process_input_tx_;
+  gpu::Texture *post_process_source_tx_ = nullptr;
+  bool is_valid_ = false;
+
+ public:
+  PostProcessPipeline(Instance &inst) : inst_(inst) {};
+
+  void sync();
+  void render(View &view, Framebuffer &combined_fb, int2 extent);
+};
+
+/** \} */
+
+/* -------------------------------------------------------------------- */
 /** \name Shadow Pass
  *
  * \{ */
@@ -957,6 +980,7 @@ class PipelineModule {
   ShadowPipeline shadow;
   VolumePipeline volume;
   CapturePipeline capture;
+  PostProcessPipeline post_process;
 
   UtilityTexture utility_tx;
   PipelineInfoData &data;
@@ -974,6 +998,7 @@ class PipelineModule {
         shadow(inst),
         volume(inst),
         capture(inst),
+        post_process(inst),
         data(data) {};
 
   void begin_sync()
@@ -987,6 +1012,7 @@ class PipelineModule {
     shadow.sync();
     volume.sync();
     capture.sync();
+    post_process.sync();
 
     has_raycast = false;
   }
@@ -1053,6 +1079,10 @@ class PipelineModule {
         return forward.material_opaque_add(ob, blender_mat, gpumat);
       case MAT_PIPE_CUSTOM_DEPTH_STENCIL:
         return forward.custom_depth_stencil_add(ob, blender_mat, gpumat);
+      case MAT_PIPE_POST_PROCESS:
+        BLI_assert_msg(
+            0, "Post-process shaders must register to the post-process pipeline directly.");
+        return nullptr;
       case MAT_PIPE_SHADOW:
         return shadow.surface_material_add(blender_mat, gpumat);
       case MAT_PIPE_CAPTURE:

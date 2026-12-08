@@ -37,6 +37,7 @@ struct PipelineConstants {
   [[compilation_constant]] bool use_multi_viewport;
   [[compilation_constant]] bool use_barycentric;
   [[compilation_constant]] bool use_custom_depth_stencil;
+  [[compilation_constant]] bool use_post_process;
   [[compilation_constant]] int closure_bin_count;
   /* Same closure_bin_count but clamped to a minimum of 1. */
   [[compilation_constant]] int closure_bin_len;

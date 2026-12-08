@@ -119,6 +119,10 @@ void DepsgraphRelationBuilder::build_view_layer(Scene *scene,
   if (scene->world != nullptr) {
     build_world(scene->world);
   }
+  /* Scene post-process material. */
+  if (scene->eevee.post_process_material != nullptr) {
+    build_material(scene->eevee.post_process_material);
+  }
   /* Cache file. */
   for (CacheFile &cachefile : bmain_->cachefiles) {
     build_cachefile(&cachefile);

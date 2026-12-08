@@ -177,6 +177,8 @@ void ShadingView::render()
                                  combined_fb_,
                                  extent_);
 
+  inst_.pipelines.post_process.render(render_view_, combined_fb_, extent_);
+
   inst_.lights.shape_display_draw(render_view_, combined_fb_);
 
   inst_.lights.debug_draw(render_view_, combined_fb_);
