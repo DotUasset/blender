@@ -48,9 +48,10 @@ struct CustomDepthStencil {
   [[sampler(CUSTOM_STENCIL_TEX_SLOT)]] usampler2D custom_stencil_tx;
 };
 
-/* Resource for the Scene Post Process Material input. */
+/* Color and depth snapshots for Scene Post Process and Post Process Volume materials. */
 struct PostProcessInput {
   [[sampler(POST_PROCESS_INPUT_TEX_SLOT)]] sampler2D post_process_input_tx;
+  [[sampler(POST_PROCESS_DEPTH_TEX_SLOT)]] sampler2D post_process_depth_tx;
 };
 
 }
@@ -1464,6 +1465,21 @@ void output_aov(KernelGlobals &kg,
 #endif
 }
 
+/* Shared screen-space extent and coordinates for the current shading target. */
+float2 screen_extent_get(KernelGlobals &kg)
+{
+  if (kg.pipe.use_post_process) [[static_branch]] {
+    [[resource_table]] eevee::PostProcessInput &input = kg.post_process_input;
+    return float2(textureSize(input.post_process_input_tx, 0));
+  }
+  return float2(kg.uniforms.uniform_buf.film.render_extent);
+}
+
+float2 screen_uv_get(KernelGlobals &kg, const ShadingData &sd)
+{
+  return sd.frag_co.xy / screen_extent_get(kg);
+}
+
 /* Scene Color Node Implementation. */
 
 float3 node_scene_color_impl(KernelGlobals &kg,
@@ -1477,8 +1493,8 @@ float3 node_scene_color_impl(KernelGlobals &kg,
   if (kg.pipe.use_forward_lighting && kg.pipe.use_transparency) [[static_branch]] {
     [[resource_table]] eevee::PreviousLayerRadiance &prev_radiance = kg.previous_layer_radiance;
 
-    float2 tex_size = float2(textureSize(prev_radiance.previous_layer_radiance_tx, 0));
-    float2 sample_uv = use_screen_uv ? (sd.frag_co.xy / tex_size) : uv;
+    float2 tex_size = screen_extent_get(kg);
+    float2 sample_uv = use_screen_uv ? screen_uv_get(kg, sd) : uv;
 
     /* Avoid sampling outside of the buffer. */
     float2 half_texel = 0.5f / tex_size;
@@ -1496,12 +1512,12 @@ float4 node_post_process_input_impl(KernelGlobals &kg,
                                     float2 uv,
                                     bool use_screen_uv)
 {
-  /* The combined buffer copy is only available to the Scene Post Process Material. */
+  /* The combined buffer copy is only available to post-process materials. */
   if (kg.pipe.use_post_process) [[static_branch]] {
     [[resource_table]] eevee::PostProcessInput &input = kg.post_process_input;
 
-    float2 tex_size = float2(textureSize(input.post_process_input_tx, 0));
-    float2 sample_uv = use_screen_uv ? (sd.frag_co.xy / tex_size) : uv;
+    float2 tex_size = screen_extent_get(kg);
+    float2 sample_uv = use_screen_uv ? screen_uv_get(kg, sd) : uv;
 
     /* Avoid sampling outside of the buffer. */
     float2 half_texel = 0.5f / tex_size;
@@ -1514,17 +1530,15 @@ float4 node_post_process_input_impl(KernelGlobals &kg,
 
 /* Screen UV Node Implementation.
  *
- * Returns the same UVs Scene Color uses when its Vector input is unconnected:
- * (sd.frag_co.xy / previous layer radiance size, 0.0). No clamp here, Scene Color clamps. */
+ * Returns the same UVs Scene Color and Post Process Input use when their Vector input is
+ * unconnected. No clamp here; the sampling nodes clamp their own coordinates. */
 
 float3 node_screen_uv_impl(KernelGlobals &kg, const ShadingData &sd)
 {
-  /* Only the forward pipeline is supported (0 elsewhere, same as before). This must not depend on
-   * the previous layer resources: those are only bound to alpha blended (sorted) surfaces. */
-  if (kg.pipe.use_forward_lighting) [[static_branch]] {
-    /* Render extent == extent of the previous layer radiance buffer. */
-    float2 extent = float2(kg.uniforms.uniform_buf.film.render_extent);
-    return float3(sd.frag_co.xy / extent, 0.0f);
+  /* This must not depend on previous-layer resources: those are only bound to alpha blended
+   * (sorted) surfaces. Post Process Input is available in the post-process pipeline. */
+  if (kg.pipe.use_forward_lighting || kg.pipe.use_post_process) [[static_branch]] {
+    return float3(screen_uv_get(kg, sd), 0.0f);
   }
   return float3(0.0f);
 }
@@ -1536,9 +1550,9 @@ float3 node_screen_uv_impl(KernelGlobals &kg, const ShadingData &sd)
 
 float3 node_view_size_impl(KernelGlobals &kg, const ShadingData &sd)
 {
-  /* See node_screen_uv_impl(). */
-  if (kg.pipe.use_forward_lighting) [[static_branch]] {
-    return float3(float2(kg.uniforms.uniform_buf.film.render_extent), 0.0f);
+  /* See node_screen_uv_impl(). The post-process input copy uses the render extent. */
+  if (kg.pipe.use_forward_lighting || kg.pipe.use_post_process) [[static_branch]] {
+    return float3(screen_extent_get(kg), 0.0f);
   }
   return float3(0.0f);
 }
@@ -1550,6 +1564,21 @@ float node_scene_depth_impl(KernelGlobals &kg,
                             float2 uv,
                             bool use_screen_uv)
 {
+  if (kg.pipe.use_post_process) [[static_branch]] {
+    [[resource_table]] eevee::PostProcessInput &input = kg.post_process_input;
+
+    int2 extent = textureSize(input.post_process_depth_tx, 0);
+    int2 texel = use_screen_uv ? int2(sd.frag_co.xy) : int2(uv * float2(extent));
+    texel = clamp(texel, int2(0), extent - 1);
+
+    /* The snapshot uses the same reversed-Z hardware depth as the forward Scene Depth path. */
+    float depth = reverse_z::read(texelFetch(input.post_process_depth_tx, texel, 0).x);
+    if (depth >= 1.0f) {
+      return 0.0f;
+    }
+    return -kg.view.get(0).depth_screen_to_view(depth);
+  }
+
   /* Same availability as the Scene Color node: forward shaded transparent surfaces only. */
   if (kg.pipe.use_forward_lighting && kg.pipe.use_transparency) [[static_branch]] {
     [[resource_table]] eevee::PreviousLayerHiZ &prev_hiz = kg.previous_layer_hiz;

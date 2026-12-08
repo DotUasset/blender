@@ -332,6 +332,9 @@ std::string VKGraphicsInfo::pipeline_info_source() const
     case GPU_BLEND_ALPHA:
       result << "GPU_BLEND_ALPHA";
       break;
+    case GPU_BLEND_ALPHA_RGB:
+      result << "GPU_BLEND_ALPHA_RGB";
+      break;
     case GPU_BLEND_ALPHA_PREMULT:
       result << "GPU_BLEND_ALPHA_PREMULT";
       break;

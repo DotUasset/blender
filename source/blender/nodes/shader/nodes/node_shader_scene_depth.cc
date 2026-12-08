@@ -52,7 +52,8 @@ void register_node_type_sh_scene_depth()
   ntype.ui_description =
       "Distance from the camera to the opaque geometry rendered behind the surface, for soft "
       "edges and depth based effects. Blended surfaces behind it count if Show Backface is "
-      "disabled.\nNote: only supported in EEVEE, with Blended materials";
+      "disabled.\nNote: only supported in EEVEE, with Blended materials and post-process "
+      "materials";
   ntype.enum_name_legacy = "SCENE_DEPTH";
   ntype.nclass = NODE_CLASS_INPUT;
   ntype.declare = file_ns::node_declare;

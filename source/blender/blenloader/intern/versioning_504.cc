@@ -225,6 +225,15 @@ void blo_do_versions_504(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
     }
   }
 
+  if (!MAIN_VERSION_FILE_ATLEAST(bmain, 504, 13)) {
+    for (Object &object : bmain->objects) {
+      object.post_process_volume = 0;
+      object.post_process_priority = 0;
+      object.post_process_blend_radius = 0.0f;
+      object.post_process_unbound = 0;
+    }
+  }
+
   /**
    * Always bump subversion in BKE_blender_version.h when adding versioning
    * code here, and wrap it inside a MAIN_VERSION_FILE_ATLEAST check.

@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <array>
+#include <memory>
 
 #include "BLI_math_bits.hh"
 
@@ -131,17 +132,31 @@ class WorldVolumePipeline {
 
 class PostProcessPipeline {
  private:
+  struct Volume {
+    Object *object;
+    PassSimple pass = {"PostProcess"};
+    int priority = 0;
+    bool unbound = false;
+    bool use_scene_depth = false;
+    float weight = 1.0f;
+
+    Volume(Object *ob) : object(ob) {}
+  };
+
   Instance &inst_;
 
-  PassSimple post_process_ps_ = {"PostProcess"};
+  Vector<std::unique_ptr<Volume>> volumes_;
+  PassSimple depth_copy_ps_ = {"PostProcess.DepthCopy"};
   TextureFromPool post_process_input_tx_;
+  TextureFromPool post_process_depth_tx_;
   gpu::Texture *post_process_source_tx_ = nullptr;
-  bool is_valid_ = false;
+  gpu::Texture *post_process_depth_source_tx_ = nullptr;
 
  public:
   PostProcessPipeline(Instance &inst) : inst_(inst) {};
 
   void sync();
+  void volume_add(Object *object);
   void render(View &view, Framebuffer &combined_fb, int2 extent);
 };
 

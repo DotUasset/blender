@@ -1726,11 +1726,11 @@ void ShaderModule::material_create_info_pipelines_amend(eMaterialGeometry geomet
       }
 
       case MAT_PIPE_POST_PROCESS: {
-        /* Scene Post Process Pipeline. */
+        /* Scene Post Process Pipeline. Preserve combined alpha, which stores transmittance. */
         r_info.pipeline_state()
             .primitive(GPU_PRIM_TRIS)
             .state(GPU_WRITE_COLOR,
-                   GPU_BLEND_NONE,
+                   GPU_BLEND_ALPHA_RGB,
                    GPU_CULL_NONE,
                    GPU_DEPTH_NONE,
                    GPU_STENCIL_NONE,

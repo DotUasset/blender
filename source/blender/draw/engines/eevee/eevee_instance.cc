@@ -434,6 +434,14 @@ void Instance::object_sync(ObjectRef &ob_ref, Manager & /*manager*/)
     return;
   }
 
+  /* Post-process volume meshes and any geometry they emit must not enter an EEVEE geometry pass. */
+  if (ob->type == OB_MESH && ob->post_process_volume) {
+    if (object_is_visible) {
+      sync.sync_mesh(ob_ref);
+    }
+    return;
+  }
+
   if (partsys_is_visible && ob != draw_ctx->object_edit) {
     auto sync_hair = [&](const HairParticleInfo &info) { sync.sync_curves(ob_ref, &info); };
     foreach_hair_particle(*this, ob_ref, sync_hair);

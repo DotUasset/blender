@@ -126,6 +126,8 @@ enum GPUBlend {
    * Equivalent to: `DST.rgba * SRC.a + float4(SRC.rgb, 0.0)`.
    */
   GPU_BLEND_TRANSPARENCY,
+  /** Alpha-blend RGB while preserving the destination alpha channel. */
+  GPU_BLEND_ALPHA_RGB,
 };
 
 enum GPUDepthTest {

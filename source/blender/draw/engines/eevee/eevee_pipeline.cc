@@ -10,8 +10,17 @@
  * This file is only for shading passes. Other passes are declared in their own module.
  */
 
+#include <algorithm>
+#include <cstring>
+#include <limits>
+
 #include "BLI_bounds.hh"
+#include "BLI_math_matrix.hh"
+#include "BLI_math_vector.hh"
 #include "GPU_capabilities.hh"
+
+#include "BKE_material.hh"
+#include "BKE_object.hh"
 
 #include "DEG_depsgraph_query.hh"
 
@@ -227,12 +236,23 @@ void WorldVolumePipeline::render(View &view)
 
 void PostProcessPipeline::sync()
 {
-  is_valid_ = false;
+  volumes_.clear();
   post_process_source_tx_ = nullptr;
-  post_process_ps_.init();
+  post_process_depth_source_tx_ = nullptr;
 
-  blender::Material *material = DEG_get_evaluated(
-      inst_.depsgraph, inst_.scene->eevee.post_process_material);
+  depth_copy_ps_.init();
+  depth_copy_ps_.texture_copy(&post_process_depth_source_tx_, &post_process_depth_tx_);
+
+  /* The scene material is an implicit, lowest-priority unbound volume. */
+  volume_add(nullptr);
+}
+
+void PostProcessPipeline::volume_add(Object *object)
+{
+  blender::Material *material = object ? BKE_object_material_get_eval(object, 1) :
+                                         DEG_get_evaluated(
+                                             inst_.depsgraph,
+                                             inst_.scene->eevee.post_process_material);
   if (material == nullptr || material->nodetree == nullptr) {
     return;
   }
@@ -260,41 +280,123 @@ void PostProcessPipeline::sync()
       return;
   }
 
-  if (!GPU_material_flag_get(gpumat, GPU_MATFLAG_POST_PROCESS_INPUT)) {
-    return;
-  }
-
   inst_.manager->register_layer_attributes(gpumat);
 
-  post_process_ps_.state_set(DRW_STATE_WRITE_COLOR);
-  post_process_ps_.texture_copy(&post_process_source_tx_, &post_process_input_tx_);
-  post_process_ps_.material_set(*inst_.manager, gpumat, false, inst_.anisotropic_filtering);
-  post_process_ps_.bind_texture(POST_PROCESS_INPUT_TEX_SLOT, &post_process_input_tx_);
-  post_process_ps_.bind_texture(RBUFS_UTILITY_TEX_SLOT, inst_.pipelines.utility_tx);
-  post_process_ps_.bind_resources(inst_.uniform_data);
-  post_process_ps_.bind_resources(inst_.sampling);
-  post_process_ps_.bind_resources(inst_.lights);
-  post_process_ps_.bind_resources(inst_.shadows);
-  post_process_ps_.draw_procedural(GPU_PRIM_TRIS, 1, 3);
+  volumes_.append(std::make_unique<Volume>(object));
+  Volume &volume = *volumes_.last();
+  volume.priority = object ? object->post_process_priority : std::numeric_limits<int>::min();
+  volume.unbound = object == nullptr || object->post_process_unbound;
+  volume.use_scene_depth = GPU_material_flag_get(gpumat, GPU_MATFLAG_SCENE_DEPTH);
 
-  is_valid_ = true;
+  PassSimple &pass = volume.pass;
+  pass.init();
+  pass.state_set(DRW_STATE_WRITE_COLOR | DRW_STATE_BLEND_ALPHA_RGB);
+  pass.texture_copy(&post_process_source_tx_, &post_process_input_tx_);
+  pass.material_set(*inst_.manager, gpumat, false, inst_.anisotropic_filtering);
+  pass.push_constant("post_process_weight", &volume.weight);
+  pass.bind_texture(POST_PROCESS_INPUT_TEX_SLOT, &post_process_input_tx_);
+  if (volume.use_scene_depth) {
+    pass.bind_texture(POST_PROCESS_DEPTH_TEX_SLOT, &post_process_depth_tx_);
+  }
+  else {
+    /* Keep the resource table fully bound without allocating a depth snapshot. This sampler is
+     * unused by materials that do not contain Scene Depth. */
+    pass.bind_texture(POST_PROCESS_DEPTH_TEX_SLOT, &post_process_input_tx_);
+  }
+  pass.bind_texture(RBUFS_UTILITY_TEX_SLOT, inst_.pipelines.utility_tx);
+  pass.bind_resources(inst_.uniform_data);
+  pass.bind_resources(inst_.sampling);
+  pass.bind_resources(inst_.lights);
+  pass.bind_resources(inst_.shadows);
+  pass.draw_procedural(GPU_PRIM_TRIS, 1, 3);
+}
+
+static float post_process_weight_get(const Object &object, const float3 &view_origin)
+{
+  if (object.post_process_unbound) {
+    return 1.0f;
+  }
+
+  const std::optional<Bounds<float3>> bounds = BKE_object_boundbox_get(&object);
+  if (!bounds.has_value()) {
+    return 0.0f;
+  }
+
+  const float3 local_origin = math::transform_point(object.world_to_object(), view_origin);
+  const float3 min_distance = local_origin - bounds->min;
+  const float3 max_distance = bounds->max - local_origin;
+  if (object.post_process_blend_radius <= 0.0f) {
+    return math::reduce_min(math::min(min_distance, max_distance)) < 0.0f ? 0.0f : 1.0f;
+  }
+
+  /* Evaluate the signed box distance in scale-corrected local space. Inside distances are
+   * negative and clamp to full weight; outside distances fade to zero over the blend radius. */
+  const float4x4 &object_to_world = object.object_to_world();
+  const float3 axis_scale = {math::length(object_to_world.x_axis()),
+                             math::length(object_to_world.y_axis()),
+                             math::length(object_to_world.z_axis())};
+  const float3 signed_axis_distance = math::max(-min_distance, -max_distance) * axis_scale;
+  const float signed_distance = math::length(math::max(signed_axis_distance, float3(0.0f))) +
+                                math::min(math::reduce_max(signed_axis_distance), 0.0f);
+  return math::clamp(1.0f - signed_distance / object.post_process_blend_radius, 0.0f, 1.0f);
 }
 
 void PostProcessPipeline::render(View &view, Framebuffer &combined_fb, int2 extent)
 {
-  if (!is_valid_) {
+  Vector<Volume *, 8> active_volumes;
+  bool needs_scene_depth = false;
+  for (const std::unique_ptr<Volume> &volume : volumes_) {
+    volume->weight = volume->unbound ? 1.0f :
+                                       post_process_weight_get(*volume->object, view.location());
+    if (volume->weight > 0.0f) {
+      active_volumes.append(volume.get());
+      needs_scene_depth |= volume->use_scene_depth;
+    }
+  }
+
+  if (active_volumes.is_empty()) {
     return;
   }
 
-  /* Sampling the combined buffer while writing to it is invalid, so snapshot it first. */
+  std::sort(active_volumes.begin(), active_volumes.end(), [](const Volume *a, const Volume *b) {
+    if (a->priority != b->priority) {
+      return a->priority < b->priority;
+    }
+    if (a->object == nullptr || b->object == nullptr) {
+      return a->object == nullptr && b->object != nullptr;
+    }
+    const int name_order = strcmp(a->object->id.name + 2, b->object->id.name + 2);
+    if (name_order != 0) {
+      return name_order < 0;
+    }
+    return a->object < b->object;
+  });
+
+  /* Sampling the combined buffer while writing to it is invalid, so snapshot it before every
+   * stage. This also makes Post Process Input 0 the result of the preceding volume. */
   post_process_source_tx_ = inst_.render_buffers.combined_tx;
   post_process_input_tx_.acquire_2d(extent, inst_.render_buffers.color_format);
 
-  GPU_framebuffer_bind(combined_fb);
-  inst_.manager->submit(post_process_ps_, view);
+  if (needs_scene_depth) {
+    /* Take one copy before drawing. Post-process materials must never sample the depth texture
+     * attached to combined_fb. The depth snapshot is shared by every stage in this chain. */
+    post_process_depth_source_tx_ = inst_.render_buffers.depth_tx;
+    post_process_depth_tx_.acquire_2d(extent, inst_.render_buffers.depth_format);
+    GPU_framebuffer_bind(combined_fb);
+    inst_.manager->submit(depth_copy_ps_, view);
+  }
+
+  for (Volume *volume : active_volumes) {
+    GPU_framebuffer_bind(combined_fb);
+    inst_.manager->submit(volume->pass, view);
+  }
 
   post_process_input_tx_.release();
   post_process_source_tx_ = nullptr;
+  if (needs_scene_depth) {
+    post_process_depth_tx_.release();
+    post_process_depth_source_tx_ = nullptr;
+  }
 }
 
 /** \} */

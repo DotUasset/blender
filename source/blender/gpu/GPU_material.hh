@@ -119,7 +119,8 @@ enum eGPUMaterialFlag {
 
   /* Signals the use of the Scene Depth or Scene Normal node. Always set together with
    * #GPU_MATFLAG_TRANSPARENT. EEVEE uses it to provide blended materials with a depth buffer that
-   * includes the blended surfaces drawn behind them that write depth (Show Backface disabled). */
+   * includes the blended surfaces drawn behind them that write depth (Show Backface disabled),
+   * and to provide post-process materials with a scene depth snapshot. */
   GPU_MATFLAG_SCENE_DEPTH = (1 << 28),
 
   /* Signals the use of the Custom Depth or Custom Stencil node. Always set together with
@@ -127,9 +128,9 @@ enum eGPUMaterialFlag {
    * and stencil textures. */
   GPU_MATFLAG_CUSTOM_DEPTH_STENCIL = (1u << 30),
 
-  /* Signals the use of the Post Process Input node. EEVEE uses it to bind the scene post-process
-   * input texture when rendering the Scene Post Process Material. */
-  GPU_MATFLAG_POST_PROCESS_INPUT = (1u << 31),
+  /* Signals the use of the Post Process Input node. EEVEE uses it to bind the input texture when
+   * rendering Scene Post Process Materials and Post Process Volume materials. */
+  GPU_MATFLAG_POST_PROCESS_INPUT = (1 << 15),
 
   /* Tells the render engine the material was just compiled or updated. */
   GPU_MATFLAG_UPDATED = (1 << 29),

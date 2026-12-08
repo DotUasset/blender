@@ -693,6 +693,16 @@ struct Object {
    */
   int custom_stencil_priority = 0;
 
+  /** Apply the first material as a camera-based post-process effect in EEVEE. */
+  int post_process_priority = 0;
+  /** Distance outside the volume boundary over which the effect fades out, in world units. */
+  float post_process_blend_radius = 0.0f;
+  /** Use the object's local bounding box to test whether the view origin is inside the volume. */
+  char post_process_volume = 0;
+  /** Apply the effect regardless of the view origin and object bounds. */
+  char post_process_unbound = 0;
+  char _pad5[6] = {};
+
   struct PreviewImage *preview = nullptr;
 
   ObjectLineArt lineart;

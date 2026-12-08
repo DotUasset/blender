@@ -7,8 +7,8 @@
 #include "gpu_shader_material_interface.bsl.hh"
 
 /**
- * Scene Depth node: linear view depth of the opaque geometry behind a transparent surface.
- * EEVEE only (forward / blended materials). Evaluates to 0 in any other context.
+ * Scene Depth node: linear view depth of the opaque geometry behind a transparent surface or at a
+ * post-process screen position. EEVEE only. Evaluates to 0 in any other context.
  */
 
 /* Used when the Vector input is linked. The UV is expected in the [0..1] range. */

@@ -405,6 +405,13 @@ void MTLStateManager::set_blend(const GPUBlend value)
       dst_alpha = MTLBlendFactorOneMinusSourceAlpha;
       break;
     }
+    case GPU_BLEND_ALPHA_RGB: {
+      src_rgb = MTLBlendFactorSourceAlpha;
+      dst_rgb = MTLBlendFactorOneMinusSourceAlpha;
+      src_alpha = MTLBlendFactorZero;
+      dst_alpha = MTLBlendFactorOne;
+      break;
+    }
     case GPU_BLEND_ALPHA_PREMULT: {
       src_rgb = MTLBlendFactorOne;
       dst_rgb = MTLBlendFactorOneMinusSourceAlpha;

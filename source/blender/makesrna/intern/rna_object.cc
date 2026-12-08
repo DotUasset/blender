@@ -3115,6 +3115,46 @@ static void rna_def_object_visibility(StructRNA *srna)
       "priorities.");
   RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_Object_internal_update_draw");
 
+  /* Camera-based post-process volumes for EEVEE. */
+  prop = RNA_def_property(srna, "post_process_volume", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_sdna(prop, nullptr, "post_process_volume", 1);
+  RNA_def_property_ui_text(
+      prop,
+      "Post Process Volume",
+      "Use the first material slot as a full-screen post-process effect based on the view "
+      "origin's distance to this mesh's local bounding box. The mesh itself is not rendered by "
+      "EEVEE.");
+  RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_Object_internal_update_draw");
+
+  prop = RNA_def_property(srna, "post_process_priority", PROP_INT, PROP_NONE);
+  RNA_def_property_int_sdna(prop, nullptr, "post_process_priority");
+  RNA_def_property_ui_text(
+      prop,
+      "Post Process Priority",
+      "Post-process application order. Higher priorities are applied later and take precedence; "
+      "object names break ties");
+  RNA_def_property_range(prop, INT_MIN, INT_MAX);
+  RNA_def_property_ui_range(prop, -1000, 1000, 1, 1);
+  RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_Object_internal_update_draw");
+
+  prop = RNA_def_property(srna, "post_process_blend_radius", PROP_FLOAT, PROP_DISTANCE);
+  RNA_def_property_float_sdna(prop, nullptr, "post_process_blend_radius");
+  RNA_def_property_ui_text(
+      prop,
+      "Post Process Blend Radius",
+      "World-space distance outside the local bounding-box boundary over which the effect fades "
+      "out");
+  RNA_def_property_range(prop, 0.0f, FLT_MAX);
+  RNA_def_property_ui_range(prop, 0.0f, 100.0f, 0.1f, 3);
+  RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_Object_internal_update_draw");
+
+  prop = RNA_def_property(srna, "post_process_unbound", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_sdna(prop, nullptr, "post_process_unbound", 1);
+  RNA_def_property_ui_text(prop,
+                           "Unbound Post Process",
+                           "Always apply the effect at full strength, ignoring the mesh bounds");
+  RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_Object_internal_update_draw");
+
   /* Blended surface sorting for EEVEE. */
   prop = RNA_def_property(srna, "use_sort_by_bounds", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_sdna(prop, nullptr, "visibility_flag", OB_SORT_BY_BOUNDS);

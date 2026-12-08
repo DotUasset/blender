@@ -480,6 +480,16 @@ class OBJECT_PT_visibility(ObjectButtonsPanel, Panel):
         sub.prop(ob, "custom_stencil_priority", text="Stencil Priority")
         sub.prop(ob, "custom_stencil_write_mask", text="Stencil Write Mask")
 
+        if context.engine == 'BLENDER_EEVEE' and ob.type == 'MESH':
+            layout.separator()
+            col = layout.column(heading="Post Process Volume")
+            col.prop(ob, "post_process_volume", text="Enabled", toggle=False)
+            sub = col.column()
+            sub.active = ob.post_process_volume
+            sub.prop(ob, "post_process_priority", text="Priority")
+            sub.prop(ob, "post_process_blend_radius", text="Blend Radius")
+            sub.prop(ob, "post_process_unbound", text="Unbound", toggle=False)
+
         layout.separator()
         col = layout.column(heading="Blended Sorting")
         col.prop(ob, "use_sort_by_bounds", text="Bounds Center", toggle=False)

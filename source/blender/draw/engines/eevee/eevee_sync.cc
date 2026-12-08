@@ -235,6 +235,11 @@ void SyncModule::sync_common(const ObjectHandle &ob_handle,
 
 void SyncModule::sync_mesh(const ObjectRef &ob_ref)
 {
+  if (ob_ref.object->post_process_volume) {
+    inst_.pipelines.post_process.volume_add(ob_ref.object);
+    return;
+  }
+
   if (!inst_.use_surfaces) {
     return;
   }

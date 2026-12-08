@@ -3,8 +3,8 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
 /**
- * Fullscreen evaluation of the Scene Post Process Material.
- * Outputs surface emission and alpha directly, without lighting or depth access.
+ * Fullscreen evaluation of Scene Post Process and Post Process Volume materials.
+ * Outputs surface emission and blend weight directly, without lighting or attached depth access.
  */
 #pragma once
 
@@ -27,6 +27,10 @@ float4 closure_to_rgba_post_process(KernelGlobals &kg, ShadingData &sd, Closure 
 
 namespace eevee {
 
+struct SurfPostProcess {
+  [[push_constant]] float post_process_weight;
+};
+
 struct SurfPostProcessFragOut {
   [[frag_color(0)]] float4 color;
 };
@@ -34,6 +38,7 @@ struct SurfPostProcessFragOut {
 [[fragment]]
 void surf_post_process([[resource_table]] KernelGlobals &kg,
                        [[resource_table]] PipelineConstants &pipe,
+                       [[resource_table]] const SurfPostProcess &srt,
                        [[resource_table]] const Uniform &uni,
                        [[resource_table]] const draw::View &views,
                        [[frag_coord]] const float4 frag_co,
@@ -51,8 +56,10 @@ void surf_post_process([[resource_table]] KernelGlobals &kg,
 
   nodetree_surface(kg, sd, 0.0f);
 
+  /* GPU_BLEND_ALPHA_RGB preserves destination alpha and gives
+   * lerp(previous.rgb, emission, weight). */
   frag_out.color.rgb = sd.emission;
-  frag_out.color.a = saturate(1.0f - average(sd.transmittance));
+  frag_out.color.a = srt.post_process_weight;
 }
 
 }  // namespace eevee
