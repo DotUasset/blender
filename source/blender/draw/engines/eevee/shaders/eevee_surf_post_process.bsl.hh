@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
 /**
- * Fullscreen evaluation of Scene Post Process and Post Process Volume materials.
+ * Fullscreen evaluation of Post Process Volume materials.
  * Outputs surface emission and blend weight directly, without lighting or attached depth access.
  */
 #pragma once

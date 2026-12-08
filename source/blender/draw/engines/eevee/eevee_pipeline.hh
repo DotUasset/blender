@@ -126,7 +126,7 @@ class WorldVolumePipeline {
 /** \} */
 
 /* -------------------------------------------------------------------- */
-/** \name Scene Post Process Pipeline
+/** \name Post Process Volume Pipeline
  *
  * \{ */
 

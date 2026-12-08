@@ -48,7 +48,7 @@ struct CustomDepthStencil {
   [[sampler(CUSTOM_STENCIL_TEX_SLOT)]] usampler2D custom_stencil_tx;
 };
 
-/* Color and depth snapshots for Scene Post Process and Post Process Volume materials. */
+/* Color and depth snapshots for Post Process Volume materials. */
 struct PostProcessInput {
   [[sampler(POST_PROCESS_INPUT_TEX_SLOT)]] sampler2D post_process_input_tx;
   [[sampler(POST_PROCESS_DEPTH_TEX_SLOT)]] sampler2D post_process_depth_tx;

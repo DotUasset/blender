@@ -12,7 +12,6 @@
 
 #include <algorithm>
 #include <cstring>
-#include <limits>
 
 #include "BLI_bounds.hh"
 #include "BLI_math_matrix.hh"
@@ -21,8 +20,6 @@
 
 #include "BKE_material.hh"
 #include "BKE_object.hh"
-
-#include "DEG_depsgraph_query.hh"
 
 #include "eevee_instance.hh"
 #include "eevee_material.hh"
@@ -230,7 +227,7 @@ void WorldVolumePipeline::render(View &view)
 /** \} */
 
 /* -------------------------------------------------------------------- */
-/** \name Scene Post Process Pipeline
+/** \name Post Process Volume Pipeline
  *
  * \{ */
 
@@ -242,17 +239,11 @@ void PostProcessPipeline::sync()
 
   depth_copy_ps_.init();
   depth_copy_ps_.texture_copy(&post_process_depth_source_tx_, &post_process_depth_tx_);
-
-  /* The scene material is an implicit, lowest-priority unbound volume. */
-  volume_add(nullptr);
 }
 
 void PostProcessPipeline::volume_add(Object *object)
 {
-  blender::Material *material = object ? BKE_object_material_get_eval(object, 1) :
-                                         DEG_get_evaluated(
-                                             inst_.depsgraph,
-                                             inst_.scene->eevee.post_process_material);
+  blender::Material *material = BKE_object_material_get_eval(object, 1);
   if (material == nullptr || material->nodetree == nullptr) {
     return;
   }
@@ -284,8 +275,8 @@ void PostProcessPipeline::volume_add(Object *object)
 
   volumes_.append(std::make_unique<Volume>(object));
   Volume &volume = *volumes_.last();
-  volume.priority = object ? object->post_process_priority : std::numeric_limits<int>::min();
-  volume.unbound = object == nullptr || object->post_process_unbound;
+  volume.priority = object->post_process_priority;
+  volume.unbound = object->post_process_unbound;
   volume.use_scene_depth = GPU_material_flag_get(gpumat, GPU_MATFLAG_SCENE_DEPTH);
 
   PassSimple &pass = volume.pass;
@@ -361,9 +352,6 @@ void PostProcessPipeline::render(View &view, Framebuffer &combined_fb, int2 exte
   std::sort(active_volumes.begin(), active_volumes.end(), [](const Volume *a, const Volume *b) {
     if (a->priority != b->priority) {
       return a->priority < b->priority;
-    }
-    if (a->object == nullptr || b->object == nullptr) {
-      return a->object == nullptr && b->object != nullptr;
     }
     const int name_order = strcmp(a->object->id.name + 2, b->object->id.name + 2);
     if (name_order != 0) {

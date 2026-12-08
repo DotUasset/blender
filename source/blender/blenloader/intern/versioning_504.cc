@@ -219,12 +219,6 @@ void blo_do_versions_504(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
     }
   }
 
-  if (!MAIN_VERSION_FILE_ATLEAST(bmain, 504, 12)) {
-    for (Scene &scene : bmain->scenes) {
-      scene.eevee.post_process_material = nullptr;
-    }
-  }
-
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 504, 13)) {
     for (Object &object : bmain->objects) {
       object.post_process_volume = 0;

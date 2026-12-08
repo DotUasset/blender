@@ -261,7 +261,7 @@
 /* Only used by the Custom Depth/Stencil pass itself. Stencil of the lower priority groups. */
 #define CUSTOM_STENCIL_PREV_TEX_SLOT 19
 
-/* Only used by Scene Post Process and Post Process Volume materials. */
+/* Only used by Post Process Volume materials. */
 #define POST_PROCESS_INPUT_TEX_SLOT 20
 #define POST_PROCESS_DEPTH_TEX_SLOT 21
 

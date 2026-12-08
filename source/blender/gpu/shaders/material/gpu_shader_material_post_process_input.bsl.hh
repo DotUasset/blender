@@ -8,7 +8,7 @@
 
 /**
  * Post Process Input node: samples post process input 0 at the given screen coordinates.
- * EEVEE only (Scene Post Process Material). Evaluates to black in any other context.
+ * EEVEE only (Post Process Volume materials). Evaluates to black in any other context.
  */
 
 /* Used when the Vector input is linked. The UV is expected in the [0..1] range. */

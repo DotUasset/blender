@@ -48,7 +48,7 @@ void register_node_type_sh_post_process_input()
   ntype.ui_name = "Post Process Input";
   ntype.ui_description =
       "Sample post process input 0 at the given coordinates.\nOnly supported in EEVEE, used by "
-      "the Scene Post Process Material and Post Process Volume materials";
+      "Post Process Volume materials";
   ntype.enum_name_legacy = "POST_PROCESS_INPUT";
   ntype.nclass = NODE_CLASS_INPUT;
   ntype.declare = file_ns::node_declare;

@@ -129,7 +129,7 @@ enum eGPUMaterialFlag {
   GPU_MATFLAG_CUSTOM_DEPTH_STENCIL = (1u << 30),
 
   /* Signals the use of the Post Process Input node. EEVEE uses it to bind the input texture when
-   * rendering Scene Post Process Materials and Post Process Volume materials. */
+   * rendering Post Process Volume materials. */
   GPU_MATFLAG_POST_PROCESS_INPUT = (1 << 15),
 
   /* Tells the render engine the material was just compiled or updated. */
